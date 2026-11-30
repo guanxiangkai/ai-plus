@@ -1,0 +1,58 @@
+name: 审计 AI Plus Maven 已解析依赖
+
+on:
+  push:
+    branches: [codex/audit-maven-20261130]
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: graalvm
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          cache-read-only: true
+      - name: 解析四个能力族的 Maven 依赖
+        shell: bash
+        run: |
+          ./gradlew --init-script .github/scripts/audit-maven-graph.init.gradle \
+            :jpa-plus:auditMavenGraph :redis-plus:auditMavenGraph \
+            :web-plus:auditMavenGraph :artifact-plus:auditMavenGraph \
+            --no-daemon --no-configuration-cache --no-parallel --console=plain \
+            > "${RUNNER_TEMP}/maven-graph.log" 2>&1 || { tail -100 "${RUNNER_TEMP}/maven-graph.log"; exit 1; }
+          python3 - "${RUNNER_TEMP}/maven-graph.log" <<'PY'
+          from collections import defaultdict
+          from pathlib import Path
+          import sys
+
+          scopes = set()
+          coordinates = defaultdict(set)
+          modules = set()
+          for line in Path(sys.argv[1]).read_text().splitlines():
+              parts = line.split("\t")
+              if parts[0] == "AUDIT_SCOPE":
+                  scopes.add(tuple(parts[1:4]))
+                  modules.add(tuple(parts[1:3]))
+              elif parts[0] == "AUDIT_UNRESOLVED":
+                  print(line)
+              elif parts[0] == "AUDIT_MAVEN":
+                  coordinates[parts[3]].add(parts[4])
+
+          assert len(modules) == 44 and {family for family, _ in modules} == {
+              "jpa-plus", "redis-plus", "web-plus", "artifact-plus"
+          }, sorted(modules)
+          print(f"AUDIT_COUNTS\t{len(modules)}\t{len(scopes)}")
+          for scope, versions in sorted(coordinates.items()):
+              for version in sorted(versions):
+                  print(f"AUDIT_COORD\t{scope}\t{version}")
+          PY

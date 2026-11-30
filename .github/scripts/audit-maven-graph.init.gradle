@@ -1,0 +1,31 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.UnresolvedDependencyResult
+
+def scopes = ['compileClasspath', 'runtimeClasspath', 'testCompileClasspath',
+              'testRuntimeClasspath', 'annotationProcessor', 'testAnnotationProcessor']
+
+gradle.projectsLoaded { build ->
+    def root = build.rootProject
+    def moduleTasks = root.subprojects.collect { module ->
+        module.tasks.register('auditModuleMavenGraph') {
+            doLast {
+                scopes.each { scope ->
+                    def configuration = module.configurations.findByName(scope)
+                    if (configuration?.canBeResolved) {
+                        def graph = configuration.incoming.resolutionResult
+                        def errors = graph.allDependencies.findAll { it instanceof UnresolvedDependencyResult }
+                        def coordinates = graph.allComponents.collect { it.id }
+                            .findAll { it instanceof ModuleComponentIdentifier }
+                            .collect { "${it.group}:${it.module}:${it.version}" }
+                            .unique().sort()
+                        def prefix = "${root.name}\t${module.path}\t${scope}"
+                        build.rootProject.logger.lifecycle("AUDIT_SCOPE\t${prefix}\t${coordinates.size()}\t${errors.size()}")
+                        coordinates.each { build.rootProject.logger.lifecycle("AUDIT_MAVEN\t${prefix}\t${it}") }
+                        errors.each { build.rootProject.logger.lifecycle("AUDIT_UNRESOLVED\t${prefix}\t${it.requested.displayName}") }
+                    }
+                }
+            }
+        }
+    }
+    root.tasks.register('auditMavenGraph') { dependsOn(moduleTasks) }
+}
