@@ -43,7 +43,7 @@ jobs:
               if parts[0] == "AUDIT_SCOPE":
                   scopes.add(tuple(parts[1:4]))
                   modules.add(tuple(parts[1:3]))
-              elif parts[0] == "AUDIT_UNRESOLVED":
+              elif parts[0] in ("AUDIT_UNRESOLVED", "AUDIT_ORIGIN"):
                   print(line)
               elif parts[0] == "AUDIT_MAVEN":
                   coordinates[parts[3]].add(parts[4])
