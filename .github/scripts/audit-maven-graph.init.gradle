@@ -29,7 +29,8 @@ gradle.projectsLoaded { build ->
                         if (scope == 'runtimeClasspath') {
                             graph.allDependencies.findAll { it instanceof ResolvedDependencyResult }.each { edge ->
                                 def id = edge.selected.id
-                                if (id instanceof ModuleComponentIdentifier && "${id.group}:${id.module}" in tracked) {
+                                if (id instanceof ModuleComponentIdentifier &&
+                                    tracked.contains("${id.group}:${id.module}".toString())) {
                                     build.rootProject.logger.lifecycle("AUDIT_ORIGIN\t${prefix}\t${id}\t${edge.from.id}")
                                 }
                             }
