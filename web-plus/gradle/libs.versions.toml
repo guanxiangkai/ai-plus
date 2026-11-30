@@ -24,6 +24,10 @@ bouncycastle = "1.87"          # BC 稳定版；SM4-CBC provider 接口需通过
 # ─────────────────────────── 任务调度 ──────────────────────────────
 powerjob = "5.1.7"             # PowerJob Worker SDK，供 web-plus-job 公共处理器使用
 
+# ─────────────────────────── Kafka 压缩 ───────────────────────────
+kafka-lz4 = "1.11.4"
+kafka-snappy = "1.1.10.12"
+
 # ─────────────────────────── 测试 ────────────────────────────────
 junit = "6.1.3"                # JUnit 6.1 当前稳定补丁
 
@@ -55,6 +59,8 @@ spring-boot-webclient = { group = "org.springframework.boot", name = "spring-boo
 # Spring Cloud BOM 与 Stream Kafka Binder，供 web-plus-mq 使用
 spring-cloud-dependencies = { group = "org.springframework.cloud", name = "spring-cloud-dependencies", version.ref = "spring-cloud" }
 spring-cloud-starter-stream-kafka = { group = "org.springframework.cloud", name = "spring-cloud-starter-stream-kafka" }
+kafka-lz4 = { group = "at.yawk.lz4", name = "lz4-java", version.ref = "kafka-lz4" }
+kafka-snappy = { group = "org.xerial.snappy", name = "snappy-java", version.ref = "kafka-snappy" }
 
 # ═══════════════════════════ Spring Framework 基础设施 ═══════════════════════════
 # 由 Spring Boot BOM 托管版本，按模块公开 API 或内部实现选择 api / implementation / compileOnly
