@@ -67,6 +67,19 @@ for module, version in versions.items():
                 published_api.add(target)
     missing_api = public_dependencies.get(module, set()) - published_api
     verify(not missing_api, f"{module}: 缺失公开 compile 依赖 {sorted(missing_api)}")
+    if module in {"web-plus-core", "web-plus-resilience"}:
+        scopes = {
+            (dep.findtext("m:groupId", namespaces=namespace), dep.findtext("m:artifactId", namespaces=namespace)):
+                dep.findtext("m:scope", namespaces=namespace)
+            for dep in dependencies
+        }
+        resilience = {name: scope for (org, name), scope in scopes.items() if org == "io.github.resilience4j"}
+        if module == "web-plus-core":
+            verify(not resilience, "核心模块不应引入 Resilience4j")
+        else:
+            verify(scopes.get(("io.projectreactor", "reactor-core")) == "compile", "Flux 需要公开 Reactor")
+            verify(resilience == {"resilience4j-bulkhead": "runtime", "resilience4j-circuitbreaker": "runtime"},
+                   "调用保护的实现依赖应限制在运行时")
     if module == "web-plus-job":
         expected = {"vertx-core", "vertx-web", "scala-library", "guava", "commons-io"}
         exported = {
@@ -108,6 +121,8 @@ def reachable(start: str) -> set[str]:
     return seen
 
 
+verify(not internal_graph["web-plus-resilience"], "调用保护应能独立使用")
+verify("web-plus-resilience" not in reachable("web-plus-full-starter"), "出站调用保护应显式接入")
 minimal = reachable("web-plus-starter")
 verify(minimal == {"web-plus-starter", "web-plus-core", "web-plus-web",
                    "web-plus-security", "web-plus-error"}, f"最小 Web 闭包异常 {minimal}")
@@ -137,6 +152,8 @@ required_suites = {
     "io.github.guanxiangkai.artifact.plus.KeepRulesTest",
     "io.github.guanxiangkai.artifact.plus.ToolProcessTest",
     "io.github.guanxiangkai.artifact.plus.gradle.ArtifactProtectionPluginTest",
+    "io.github.guanxiangkai.web.plus.resilience.CallGuardTest",
+    "io.github.guanxiangkai.web.plus.core.delivery.DeliveryTest",
     "io.github.guanxiangkai.web.plus.core.tree.TreeAssemblerTest",
     "io.github.guanxiangkai.web.plus.core.domain.vo.BaseVOInheritanceTest",
     "io.github.guanxiangkai.web.plus.core.converter.EntityConverterTest",

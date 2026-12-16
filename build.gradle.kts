@@ -37,6 +37,7 @@ val moduleBuilds = linkedMapOf(
     "web-plus-jpa" to "web-plus",
     "web-plus-full-starter" to "web-plus",
     "web-plus-core" to "web-plus",
+    "web-plus-resilience" to "web-plus",
     "web-plus-error" to "web-plus",
     "web-plus-web" to "web-plus",
     "web-plus-security" to "web-plus",

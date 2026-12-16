@@ -7,6 +7,7 @@ Web Plus 是面向 Spring Boot 4 / WebFlux 的企业级 Web 增强框架骨架�
 | 模块 | 职责 |
 | --- | --- |
 | `web-plus-core` | 通用模型、常量、基础 SPI、响应结构、Reactor/异步上下文传播和工具 |
+| `web-plus-resilience` | 出站同步调用与 Flux 的并发隔离、计数熔断与拒绝原因 |
 | `web-plus-error` | 统一异常、错误码、全局异常处理和错误码文档贡献 |
 | web-plus-web | WebFlux、HTTP 客户端、当前用户桥接和接口加密 |
 | `web-plus-security` | 当前用户上下文、认证过滤器、鉴权注解、安全自动配置、请求参数令牌解析 |
@@ -33,6 +34,36 @@ Excel、消息与任务。软件许可单独接入。字典依赖缓存与锁，
 
 ExternalHttpClient.getText 返回 Mono，调用方应组合响应链并传递取消。
 ExcelSupport.exportChunks 直接将工作簿分块写入响应。响应消费者负责释放接收的缓冲区。
+
+## 出站调用与投递
+
+只需要渠道路由和重试时间计算时引入 `web-plus-core`。实现 `DeliveryChannel<T>`，
+将实例集合传给 `ChannelRegistry<T>`。注册表按原始标识精确匹配，拒绝空白、首尾空白和重复标识。
+调用方在失败后决定是否重试，负责事务、幂等、存储与调度。同一事件重复投递时保持事件编号不变。
+
+```java
+var channels = new ChannelRegistry<String>(configuredChannels);
+channels.require(channelId).deliver(eventId, payload);
+```
+
+`new RetryPolicy(4, Duration.ofSeconds(1), Duration.ofSeconds(3))` 表示总共允许四次尝试。
+从第一次失败开始调用 `nextDelay(failedAttempts)`，依次得到 1、2、3 秒，第四次失败得到空值。
+
+需要出站保护时单独引入 `web-plus-resilience`。它只对外暴露 Reactor 与自己的保护接口。
+按目标在应用装配阶段创建并复用实例，参数按目标容量和可接受失败率配置。
+不同目标使用独立的实例。每个实例在单个 JVM 内共享许可和窗口，不能代替全局限流。
+
+```java
+var guard = new CallGuard("catalog", 8, 50, 20, 50.0f, Duration.ofSeconds(30));
+var value = guard.execute(client::load);
+var events = guard.stream(() -> client.events().timeout(Duration.ofSeconds(10)));
+```
+
+并发满载立即拒绝。每次订阅在取得许可后才创建上游，许可持续到流完成、失败或取消。
+部分数据后出错只记录一次失败。取消和拒绝不参与失败率计算。熔断期结束后只放行一次探测，
+探测取消后可重新尝试。调用方通过 `CallRejectedException.reason()` 区分 `CONCURRENCY_LIMIT`
+和 `CIRCUIT_OPEN`。保护器不切换线程、不自动重试。希望将上游超时计为失败时，把超时设置在
+传入的流内。使用外部超时时，保护器收到的是取消信号。
 
 ## 扩展契约
 
@@ -86,6 +117,7 @@ dependencies {
 
 ```kotlin
 dependencies {
+    implementation("io.github.guanxiangkai:web-plus-resilience:<version>")
     implementation("io.github.guanxiangkai:web-plus-core:<version>")
     implementation("io.github.guanxiangkai:web-plus-security:<version>")
     implementation("io.github.guanxiangkai:web-plus-log:<version>")
