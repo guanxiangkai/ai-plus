@@ -8,7 +8,7 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 基础详情视图对象（对应 {@link io.github.guanxiangkai.web.plus.core.entity.BaseEntity}）
+ * 基础详情视图对象（对应 {@code BaseEntity}）
  * <p>
  * 包含所有详情 VO 的公共字段：主键、创建/更新时间。
  * </p>

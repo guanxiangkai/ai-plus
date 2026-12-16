@@ -5,7 +5,13 @@ import cn.idev.excel.context.AnalysisContext;
 import cn.idev.excel.event.AnalysisEventListener;
 import io.github.guanxiangkai.web.plus.excel.core.ExcelException;
 import io.github.guanxiangkai.web.plus.excel.properties.OfficeProperties;
+import io.github.guanxiangkai.web.plus.excel.core.ExcelOperations;
+import io.github.guanxiangkai.web.plus.excel.model.ExportContext;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.buffer.DataBuffer;
+import org.springframework.core.io.buffer.DataBufferFactory;
+import org.springframework.core.io.buffer.DataBufferUtils;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
@@ -42,6 +48,18 @@ import java.util.function.Consumer;
 public final class ExcelSupport {
 
     private ExcelSupport() {
+    }
+
+    /**
+     * 将工作簿直接分块写入响应，按下游需求推进写入，取消订阅会中断后续写出。
+     * 由响应写入方负责释放已接收的缓冲区。输入数据仍由导出上下文持有。
+     */
+    public static <T> Flux<DataBuffer> exportChunks(ExcelOperations operations, ExportContext<T> context,
+                                                    DataBufferFactory buffers) {
+        return Flux.from(DataBufferUtils.outputStreamPublisher(
+                stream -> operations.exportToStream(stream, context), buffers,
+                task -> Schedulers.boundedElastic().schedule(task), 32 * 1024))
+                .doOnDiscard(DataBuffer.class, DataBufferUtils::release);
     }
 
     // ── 导出 ─────────────────────────────────────────────────
@@ -93,12 +111,13 @@ public final class ExcelSupport {
     public static <T> Mono<byte[]> exportMultiSheet(Class<T> clazz,
                                                     java.util.LinkedHashMap<String, List<T>> sheets) {
         return Mono.fromCallable(() -> {
-            try (ByteArrayOutputStream bos = new ByteArrayOutputStream();
-                 var writer = FastExcel.write(bos, clazz).build()) {
-                int sheetNo = 0;
-                for (var entry : sheets.entrySet()) {
-                    var sheet = FastExcel.writerSheet(sheetNo++, entry.getKey()).build();
-                    writer.write(entry.getValue(), sheet);
+            try (ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+                try (var writer = FastExcel.write(bos, clazz).build()) {
+                    int sheetNo = 0;
+                    for (var entry : sheets.entrySet()) {
+                        var sheet = FastExcel.writerSheet(sheetNo++, entry.getKey()).build();
+                        writer.write(entry.getValue(), sheet);
+                    }
                 }
                 return bos.toByteArray();
             }

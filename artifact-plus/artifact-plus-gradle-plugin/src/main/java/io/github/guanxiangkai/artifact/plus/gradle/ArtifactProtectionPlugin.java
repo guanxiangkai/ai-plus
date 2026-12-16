@@ -56,12 +56,15 @@ public final class ArtifactProtectionPlugin implements Plugin<Project> {
         Configuration obfuscator = configurations.maybeCreate("artifactObfuscator");
         obfuscator.setCanBeResolved(true);
         obfuscator.setCanBeConsumed(false);
-        obfuscator.defaultDependencies(dependencies -> dependencies.add(project.getDependencies().create(
-                "com.guardsquare:proguard-base:" + proguardVersion())));
+        obfuscator.defaultDependencies(dependencies -> {
+            dependencies.add(project.getDependencies().create(
+                    "com.guardsquare:proguard-base:" + toolVersion("proguard")));
+            dependencies.add(project.getDependencies().create("org.json:json:" + toolVersion("json")));
+        });
         return obfuscator;
     }
 
-    private String proguardVersion() {
+    private String toolVersion(String tool) {
         Properties properties = new Properties();
         try (InputStream input = ArtifactProtectionPlugin.class.getClassLoader()
                 .getResourceAsStream("META-INF/artifact-plus-tool.properties")) {
@@ -72,9 +75,9 @@ public final class ArtifactProtectionPlugin implements Plugin<Project> {
         } catch (IOException exception) {
             throw new IllegalStateException("Cannot read artifact protection tool metadata.", exception);
         }
-        String version = properties.getProperty("proguard.version");
+        String version = properties.getProperty(tool + ".version");
         if (version == null || version.isBlank()) {
-            throw new IllegalStateException("Missing proguard.version in artifact protection tool metadata.");
+            throw new IllegalStateException("Missing " + tool + ".version in artifact protection tool metadata.");
         }
         return version;
     }

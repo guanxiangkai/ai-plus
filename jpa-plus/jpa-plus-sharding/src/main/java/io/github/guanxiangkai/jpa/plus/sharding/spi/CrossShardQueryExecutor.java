@@ -6,10 +6,15 @@ import io.github.guanxiangkai.jpa.plus.sharding.rule.ShardingRule;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.PriorityQueue;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 /**
@@ -35,7 +40,7 @@ import java.util.stream.Stream;
  * <ul>
  *   <li>散射查询性能与分片数量线性相关，建议仅用于低频、容忍高延迟的场景</li>
  *   <li>结果归并在应用层内存中进行，大量数据时注意 OOM 风险</li>
- *   <li>全局排序和分页在应用层内存完成，须收集全量数据后处理</li>
+ *   <li>随机跳页需汇集所有结果，连续翻页可用 executeSeek 限制每片返回行数</li>
  * </ul>
  *
  * <p><b>设计模式：</b>策略模式（Strategy）</p>
@@ -117,6 +122,96 @@ public interface CrossShardQueryExecutor {
         int fromIndex = Math.toIntExact(fromOffset);
         int toIndex = (int) Math.min(fromOffset + pageSize, total);
         return new PagedResult<>(all.subList(fromIndex, toIndex), total, page, pageSize);
+    }
+
+    /**
+     * 按全局唯一、有序、非空的键向前翻页，复用当前执行器的分片并发策略。
+     *
+     * <p>首屏传 {@link Optional#empty()}，后续传上页的 {@link SeekPage#nextCursor()}。
+     * 键须包含稳定的决胜字段，例如时间、库表标识和片内主键。查询条件、授权范围与顺序在
+     * 各页之间必须一致。此方法不创建跨库快照，也不计算总数。</p>
+     *
+     * @param rule 分片规则
+     * @param shardTask 每片执行严格越过游标、按相同顺序排序且限制行数的查询
+     * @param keyOf 从行提取不可变的全局键
+     * @param order 与各片数据库排序一致的比较器，降序也须按此顺序比较
+     * @param after 上一页末行的键
+     * @param pageSize 页大小，每片最多返回该值加一行
+     * @return 当前页和可选的下一页游标
+     * @throws Exception 分片读取失败时透传异常
+     */
+    default <T, K> SeekPage<T, K> executeSeek(ShardingRule rule, ShardSeekTask<T, K> shardTask,
+                                             Function<? super T, ? extends K> keyOf,
+                                             Comparator<? super K> order, Optional<K> after,
+                                             int pageSize) throws Exception {
+        if (pageSize <= 0 || pageSize == Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("Invalid seek page size: " + pageSize);
+        }
+        Objects.requireNonNull(shardTask);
+        Objects.requireNonNull(keyOf);
+        Objects.requireNonNull(order);
+        Objects.requireNonNull(after);
+        int limit = pageSize + 1;
+        // 每片保留一个批次，不把分片边界打平，归并堆中只存各片的当前行。
+        record Entry<T, K>(T row, K key) {}
+        List<List<Entry<T, K>>> batches = executeAll(rule, target -> {
+            List<T> rows = Objects.requireNonNull(shardTask.fetch(target, after, limit));
+            if (rows.size() > limit) {
+                throw new IllegalStateException("Shard exceeded seek limit: " + target);
+            }
+            List<Entry<T, K>> batch = new ArrayList<>(rows.size());
+            K previous = after.orElse(null);
+            for (T row : rows) {
+                K key = Objects.requireNonNull(keyOf.apply(row));
+                if (previous != null && order.compare(previous, key) >= 0) {
+                    throw new IllegalStateException("Shard seek keys must strictly advance: " + target);
+                }
+                batch.add(new Entry<>(row, key));
+                previous = key;
+            }
+            return batch.isEmpty() ? List.of() : List.of(batch);
+        });
+        record Head<T, K>(Entry<T, K> current, Iterator<Entry<T, K>> remaining) {}
+        var heap = new PriorityQueue<Head<T, K>>((a, b) -> order.compare(a.current().key(), b.current().key()));
+        for (var batch : batches) {
+            var it = batch.iterator();
+            heap.add(new Head<>(it.next(), it));
+        }
+        List<T> content = new ArrayList<>();
+        while (!heap.isEmpty()) {
+            Head<T, K> head = heap.remove();
+            var current = head.current();
+            content.add(current.row());
+            var it = head.remaining();
+            if (it.hasNext()) {
+                heap.add(new Head<>(it.next(), it));
+            }
+            if (!heap.isEmpty() && order.compare(current.key(), heap.element().current().key()) == 0) {
+                throw new IllegalStateException("Seek keys must be globally unique");
+            }
+            if (content.size() == pageSize && !heap.isEmpty()) {
+                return new SeekPage<>(content, Optional.of(current.key()));
+            }
+        }
+        return new SeekPage<>(content, Optional.empty());
+    }
+
+    /** 向前翻页的单分片读取契约。 */
+    @FunctionalInterface
+    interface ShardSeekTask<T, K> {
+        /**
+         * 在数据库中应用游标、排序和行数上限，返回严格位于 after 之后的前 limit 行。
+         * 剩余不足时返回全部剩余行，无数据时返回空列表。
+         */
+        List<T> fetch(ShardingTarget target, Optional<K> after, int limit) throws Exception;
+    }
+
+    /** 前向查询结果。末页的 nextCursor 为空，调用方应结束遍历。 */
+    record SeekPage<T, K>(List<T> content, Optional<K> nextCursor) {
+        public SeekPage {
+            content = List.copyOf(content);
+            Objects.requireNonNull(nextCursor);
+        }
     }
 
     /**

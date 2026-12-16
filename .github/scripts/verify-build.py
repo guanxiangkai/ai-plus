@@ -25,9 +25,10 @@ public_dependencies = {
     "jpa-plus-starter": {"jpa-plus-query", "jpa-plus-interceptor"},
     "redis-plus-queue-starter": {"redis-plus-queue"},
     "redis-plus-starter": {"redis-plus-queue-starter", "redis-plus-datasource-starter"},
-    "web-plus-web": {"jpa-plus-starter"},
-    "web-plus-dict": {"redis-plus-starter"},
-    "web-plus-starter": {"web-plus-web", "web-plus-dict"},
+    "web-plus-jpa": {"jpa-plus-starter", "web-plus-entity", "web-plus-web"},
+    "web-plus-dict": {"redis-plus-cache-starter"},
+    "web-plus-starter": {"web-plus-web", "web-plus-security", "web-plus-error"},
+    "web-plus-full-starter": {"web-plus-starter", "web-plus-jpa", "web-plus-dict"},
 }
 boot_versions = {
     family: tomllib.loads((root / family / "gradle/libs.versions.toml").read_text())[
@@ -36,6 +37,7 @@ boot_versions = {
     for family in ("jpa-plus", "redis-plus", "web-plus")
 }
 
+internal_graph = {name: set() for name in versions}
 for module, version in versions.items():
     family = module.split("-plus-", 1)[0] + "-plus"
     pom_file = root / family / module / "build/publications/mavenJava/pom-default.xml"
@@ -58,12 +60,21 @@ for module, version in versions.items():
         if dependency.findtext("m:groupId", namespaces=namespace) == group:
             target = dependency.findtext("m:artifactId", namespaces=namespace)
             actual = dependency.findtext("m:version", namespaces=namespace)
+            internal_graph[module].add(target)
             verify(target in versions, f"{module}: 未知内部模块 {target}")
             verify(actual == versions[target], f"{module}: {target} 版本 {actual} 不匹配")
             if dependency.findtext("m:scope", namespaces=namespace) == "compile":
                 published_api.add(target)
     missing_api = public_dependencies.get(module, set()) - published_api
     verify(not missing_api, f"{module}: 缺失公开 compile 依赖 {sorted(missing_api)}")
+    if module == "web-plus-job":
+        expected = {"vertx-core", "vertx-web", "scala-library", "guava", "commons-io"}
+        exported = {
+            item.findtext("m:artifactId", namespaces=namespace)
+            for item in dependencies
+            if item.findtext("m:scope", namespaces=namespace) == "compile"
+        }
+        verify(expected <= exported, f"任务协议依赖未覆盖消费端编译类路径 {expected - exported}")
     if module == "jpa-plus-query":
         caffeine = [
             dependency
@@ -75,18 +86,45 @@ for module, version in versions.items():
         verify(len(caffeine) == 1, "查询模块必须声明唯一 Caffeine 依赖")
         verify(caffeine[0].findtext("m:scope", namespaces=namespace) == "runtime",
                "Caffeine 必须作为实现依赖发布")
-    if module == "web-plus-log":
+    if module in {"web-plus-log", "web-plus-security"}:
         for dependency_group, artifact in (("org.springframework", "spring-aop"), ("org.aspectj", "aspectjweaver")):
             runtime_dependencies = [dependency for dependency in dependencies
                                     if dependency.findtext("m:groupId", namespaces=namespace) == dependency_group
                                     and dependency.findtext("m:artifactId", namespaces=namespace) == artifact]
-            verify(len(runtime_dependencies) == 1, f"web-plus-log: 必须发布唯一 {artifact} 依赖")
+            verify(len(runtime_dependencies) == 1, f"{module}: 必须发布唯一 {artifact} 依赖")
             verify(runtime_dependencies[0].findtext("m:scope", namespaces=namespace) == "runtime",
-                   f"web-plus-log: {artifact} 必须作为 runtime 依赖发布")
+                   f"{module}: {artifact} 必须作为 runtime 依赖发布")
     print(f"POM 已核验: {module}:{version}")
+
+# 按发布后的内部依赖闭包检查，防止可选功能通过间接依赖再次进入最小入口。
+def reachable(start: str) -> set[str]:
+    seen = set()
+    pending = [start]
+    while pending:
+        module = pending.pop()
+        if module not in seen:
+            seen.add(module)
+            pending.extend(internal_graph[module])
+    return seen
+
+
+minimal = reachable("web-plus-starter")
+verify(minimal == {"web-plus-starter", "web-plus-core", "web-plus-web",
+                   "web-plus-security", "web-plus-error"}, f"最小 Web 闭包异常 {minimal}")
+verify("redis-plus-starter" not in reachable("web-plus-dict"), "字典不能引入 Redis 全量入口")
+verify({"web-plus-protection", "web-plus-log", "web-plus-job", "web-plus-excel", "web-plus-mq",
+        "web-plus-dict", "web-plus-doc", "web-plus-jpa"} <= reachable("web-plus-full-starter"),
+       "完整 Web 入口缺少可选能力")
 
 # 检查对应源码的真实 JUnit 报告，防止构建成功但关键回归用例未被发现。
 required_suites = {
+    "io.github.guanxiangkai.web.plus.security.aspect.ReactivePermissionTest",
+    "io.github.guanxiangkai.jpa.plus.query.executor.KeysetPaginationTest",
+    "io.github.guanxiangkai.jpa.plus.sharding.CrossShardSeekTest",
+    "io.github.guanxiangkai.redis.plus.autoconfigure.IdempotentOwnershipTest",
+    "io.github.guanxiangkai.web.plus.mq.KafkaCompressionTest",
+    "io.github.guanxiangkai.web.plus.web.client.ExternalHttpClientTest",
+    "io.github.guanxiangkai.web.plus.excel.support.WorkbookStreamingTest",
     "io.github.guanxiangkai.web.plus.license.LicenseTokensTest",
     "io.github.guanxiangkai.web.plus.license.LicenseKeysTest",
     "io.github.guanxiangkai.web.plus.license.runtime.LicenseRuntimeTest",

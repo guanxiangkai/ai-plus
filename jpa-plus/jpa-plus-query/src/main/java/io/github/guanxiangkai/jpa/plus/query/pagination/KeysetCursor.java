@@ -1,61 +1,57 @@
 package io.github.guanxiangkai.jpa.plus.query.pagination;
 
+import io.github.guanxiangkai.jpa.plus.query.context.OrderBy;
+
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
- * Keyset 分页游标（不可变值对象）
+ * 前向分页位置。首页使用 {@link #first(int)}，续页原样传回上页给出的游标。
+ * 排序列必须非空并形成唯一全序，例如按创建时间降序、主键升序。
+ * 应用须独立验证查询范围、身份与权限，不能用游标代替授权。
  *
- * <p>Keyset Pagination（也称 "Seek Method"）通过记录上一页最后一行的排序字段值，
- * 在下一页查询时转换为 {@code WHERE} 条件，避免传统 OFFSET 分页在大偏移量下的全表扫描问题。</p>
- *
- * <h3>典型场景</h3>
- * <ul>
- *   <li>时间线类查询（如按 {@code created_time DESC} 翻页）</li>
- *   <li>深分页（第 1000 页以后，OFFSET 分页性能急剧下降）</li>
- * </ul>
- *
- * <h3>使用示例</h3>
- * <pre>{@code
- * // 首页（无游标）
- * KeysetPageResult<Order> page1 = executor.pageKeyset(
- *         QueryWrapper.from(Order.class).orderByDesc(Order::getCreatedTime),
- *         KeysetCursor.first(20));
- *
- * // 下一页（使用上一页返回的游标）
- * if (page1.hasNext()) {
- *     KeysetPageResult<Order> page2 = executor.pageKeyset(wrapper, page1.nextCursor());
- * }
- * }</pre>
- *
- * @param lastValues 上一页最后一行的排序字段快照（字段名 → 值），首页时为空 {@code Map}
- * @param pageSize   每页数量（必须 > 0）
- * @author guanxiangkai
- * @since 1.0.0
+ * @param order      上一页的排序列及方向，按比较优先级排列
+ * @param lastValues 上一页末行的全部排序值，键为数据库列名
+ * @param pageSize   每页数量，需为探测行预留空间
  */
-public record KeysetCursor(
-        Map<String, Object> lastValues,
-        int pageSize
-) {
+public record KeysetCursor(List<SortKey> order, Map<String, Object> lastValues, int pageSize) {
 
     public KeysetCursor {
-        if (pageSize <= 0) throw new IllegalArgumentException("pageSize must be > 0");
-        lastValues = lastValues == null ? Map.of() : Map.copyOf(lastValues);
+        if (pageSize <= 0 || pageSize == Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("Invalid keyset page size: " + pageSize);
+        }
+        order = List.copyOf(order);
+        lastValues = Map.copyOf(lastValues);
+        var columns = new HashSet<String>();
+        for (SortKey key : order) {
+            if (!columns.add(key.columnName())) {
+                throw new IllegalArgumentException("Duplicate keyset column: " + key.columnName());
+            }
+        }
+        if (!columns.equals(lastValues.keySet())) {
+            throw new IllegalArgumentException("Keyset values must match all sort columns");
+        }
     }
 
-    /**
-     * 创建首页游标（没有上一页）
-     *
-     * @param pageSize 每页数量
-     */
+    /** 游标只保留可传输的列名和方向，不携带实体类或 SQL 片段。 */
+    public record SortKey(String columnName, OrderBy.Direction direction) {
+        public SortKey {
+            if (columnName == null || columnName.isBlank()) {
+                throw new IllegalArgumentException("Keyset column must not be blank");
+            }
+            Objects.requireNonNull(direction);
+        }
+    }
+
+    /** 创建首页游标。 */
     public static KeysetCursor first(int pageSize) {
-        return new KeysetCursor(Map.of(), pageSize);
+        return new KeysetCursor(List.of(), Map.of(), pageSize);
     }
 
-    /**
-     * 是否为首页（无前驱游标值）
-     */
+    /** 是否为没有前驱记录的首页。 */
     public boolean isFirst() {
-        return lastValues.isEmpty();
+        return order.isEmpty();
     }
 }
-

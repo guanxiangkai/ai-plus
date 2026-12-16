@@ -49,7 +49,6 @@ public class DefaultQueryExecutor implements QueryExecutor, QueryContextExecutor
     private final EntityManager entityManager;
     private final SqlCompiler sqlCompiler;
     private final PaginationOptimizer paginationOptimizer;
-    private final KeysetCursorExtractor keysetCursorExtractor = new KeysetCursorExtractor();
 
     /**
      * 慢 SQL 检测阈值（毫秒），{@code 0} 表示禁用
@@ -189,85 +188,35 @@ public class DefaultQueryExecutor implements QueryExecutor, QueryContextExecutor
 
     @Override
     public <T> KeysetPageResult<T> pageKeyset(QueryWrapper<T> wrapper, KeysetCursor cursor) {
-        // 注入 Keyset 条件到 WHERE，使查询从游标位置开始
-        QueryWrapper<T> seekWrapper = applyKeysetCondition(wrapper, cursor);
-        // 多取一条用于探测 hasNext
-        QueryWrapper<T> paged = seekWrapper.limit(0, cursor.pageSize() + 1);
-
-        QueryContext ctx = paged.buildContext();
-        List<T> rows = list(ctx, wrapper.getEntityClass());
-
-        boolean hasNext = rows.size() > cursor.pageSize();
-        List<T> content = hasNext ? rows.subList(0, cursor.pageSize()) : rows;
-
-        // 从最后一条记录提取下一页游标值
-        KeysetCursor nextCursor = hasNext
-                ? keysetCursorExtractor.buildNextCursor(content.getLast(), ctx.runtime().orderBys(), cursor.pageSize())
-                : KeysetCursor.first(cursor.pageSize());
-
-        return new KeysetPageResult<>(content, nextCursor, hasNext);
+        QueryContext base = wrapper.buildContext();
+        var runtime = base.runtime();
+        var extractor = new KeysetCursorExtractor(wrapper.getEntityClass(), runtime.orderBys());
+        extractor.validate(cursor);
+        if (!cursor.isFirst()) {
+            Condition seek = seekCondition(runtime.orderBys(), cursor.lastValues());
+            Condition filter = runtime.where();
+            runtime = runtime.withWhere(filter == null ? seek : new And(filter, seek));
+        }
+        // 只修改本次查询的不可变运行时，避免复用 wrapper 时累积历史分页谓词。
+        int size = cursor.pageSize();
+        var context = base.withRuntime(runtime.withLimit(0, size + 1));
+        List<T> rows = list(context, wrapper.getEntityClass());
+        boolean hasNext = rows.size() > size;
+        return new KeysetPageResult<>(hasNext ? rows.subList(0, size) : rows,
+                extractor.nextCursor(rows, cursor), hasNext);
     }
 
-    /**
-     * 将 Keyset 游标转换为完整的词法比较（Lexicographic Seek）条件注入 wrapper。
-     *
-     * <p>对于排序列 [col1 ASC, col2 ASC, col3 ASC] 和游标值 [v1, v2, v3]，
-     * 生成的条件为：<pre>
-     *   (col1 &gt; v1)
-     *   OR (col1 = v1 AND col2 &gt; v2)
-     *   OR (col1 = v1 AND col2 = v2 AND col3 &gt; v3)
-     * </pre>
-     * DESC 列使用 {@code <} 代替 {@code >}。
-     * 若某列的游标值缺失，截断到该列前的所有排序列（保守求解）。</p>
-     */
-    private <T> QueryWrapper<T> applyKeysetCondition(QueryWrapper<T> wrapper, KeysetCursor cursor) {
-        if (cursor.isFirst()) return wrapper;
-
-        QueryContext base = wrapper.buildContext();
-        List<OrderBy> orderBys = base.runtime().orderBys();
-        if (orderBys.isEmpty()) {
-            log.warn("[jpa-plus] pageKeyset called without orderBy — cursor-based seek is unreliable without ordering");
-            return wrapper;
+    /** 从末列向前组装词典序比较，复用相同前缀，每列只生成一次严格比较和至多一次相等比较。 */
+    private static Condition seekCondition(List<OrderBy> order, Map<String, Object> values) {
+        Condition suffix = null;
+        for (int i = order.size() - 1; i >= 0; i--) {
+            OrderBy item = order.get(i);
+            var column = item.column();
+            Object value = values.get(column.columnName());
+            Condition strict = item.direction() == OrderBy.Direction.ASC ? new Gt(column, value) : new Lt(column, value);
+            suffix = suffix == null ? strict : new Or(strict, new And(new Eq(column, value), suffix));
         }
-
-        // Build: (col_i > v_i) AND (col_0 = v_0 AND ... AND col_{i-1} = v_{i-1})  for each i
-        List<Condition> disjuncts = new ArrayList<>();
-        for (int i = 0; i < orderBys.size(); i++) {
-            OrderBy current = orderBys.get(i);
-            Object currentVal = cursor.lastValues().get(current.column().columnName());
-            if (currentVal == null) break; // stop if this column has no cursor value
-
-            List<Condition> conjuncts = new ArrayList<>();
-            // Equality constraints for all preceding sort columns
-            for (int j = 0; j < i; j++) {
-                OrderBy preceding = orderBys.get(j);
-                Object precedingVal = cursor.lastValues().get(preceding.column().columnName());
-                if (precedingVal == null) {
-                    // Can't build reliable seek without preceding values — abort this level
-                    conjuncts = null;
-                    break;
-                }
-                conjuncts.add(new Eq(preceding.column(), precedingVal));
-            }
-            if (conjuncts == null) break;
-
-            // Strict comparison for current column
-            boolean asc = current.direction() == OrderBy.Direction.ASC;
-            conjuncts.add(asc
-                    ? new Gt(current.column(), currentVal)
-                    : new Lt(current.column(), currentVal));
-
-            disjuncts.add(conjuncts.size() == 1
-                    ? conjuncts.getFirst()
-                    : new And(conjuncts));
-        }
-
-        if (disjuncts.isEmpty()) return wrapper;
-
-        Condition keysetCondition = disjuncts.size() == 1
-                ? disjuncts.getFirst()
-                : new Or(disjuncts);
-        return wrapper.condition(keysetCondition);
+        return suffix;
     }
 
     @Override

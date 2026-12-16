@@ -35,9 +35,8 @@ public class RedisPlusIdempotentAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(IdempotentStateStore.class)
     public RedisIdempotentStateStore redisIdempotentStateStore(StringRedisTemplate redisTemplate,
-                                                               RedisScriptExecutor scriptExecutor,
-                                                               ValueSerializer valueSerializer) {
-        return new RedisIdempotentStateStore(redisTemplate, scriptExecutor, valueSerializer);
+                                                               RedisScriptExecutor scriptExecutor) {
+        return new RedisIdempotentStateStore(redisTemplate, scriptExecutor);
     }
 
     @Bean
@@ -49,7 +48,7 @@ public class RedisPlusIdempotentAutoConfiguration {
                                                            RedisPlusIdempotentProperties properties) {
         String keyPrefix = properties.getKeyPrefix();
         return new RedisIdempotentExecutor(stateStore, valueSerializer,
-                keyPrefix, keyNamingStrategy, observer);
+                keyPrefix, keyNamingStrategy, observer, properties.getProcessingTimeout());
     }
 
     @Bean

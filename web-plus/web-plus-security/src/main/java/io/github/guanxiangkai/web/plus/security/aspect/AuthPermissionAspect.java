@@ -6,7 +6,6 @@ import io.github.guanxiangkai.web.plus.security.annotation.RequiresPermission;
 import io.github.guanxiangkai.web.plus.security.annotation.RequiresRole;
 import io.github.guanxiangkai.web.plus.security.spi.PermissionResolver;
 import io.github.guanxiangkai.web.plus.core.context.CurrentUser;
-import io.github.guanxiangkai.web.plus.core.context.CurrentUserHolder;
 import io.github.guanxiangkai.web.plus.core.spi.CurrentUserProvider;
 import io.github.guanxiangkai.web.plus.core.util.SafeSpelTemplateEvaluator;
 import lombok.RequiredArgsConstructor;
@@ -15,7 +14,9 @@ import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
 import org.aspectj.lang.reflect.MethodSignature;
+import org.springframework.aop.support.AopUtils;
 import org.springframework.core.annotation.AnnotationUtils;
+import reactor.core.Exceptions;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -40,7 +41,7 @@ import java.lang.reflect.Method;
  * 当方法返回 {@link Mono} 或 {@link Flux} 时，切面通过
  * {@link CurrentUserProvider#getCurrentUserMono()} 从 Reactor Context 读取当前用户，
  * 将权限检查延迟到订阅时执行，彻底避免对 ThreadLocal 的隐式依赖。
- * 同步方法仍走 ThreadLocal 快速路径。
+ * 同步方法通过相同的身份提供者获取当前用户。
  * </p>
  *
  * <h3>SpEL 动态权限示例</h3>
@@ -69,46 +70,34 @@ public class AuthPermissionAspect {
             " || @within(io.github.guanxiangkai.web.plus.security.annotation.RequiresAnyRole)" +
             " || @annotation(io.github.guanxiangkai.web.plus.security.annotation.RequiresAnyRole)")
     public Object checkPermission(ProceedingJoinPoint joinPoint) throws Throwable {
-        Method method = ((MethodSignature) joinPoint.getSignature()).getMethod();
+        Method signature = ((MethodSignature) joinPoint.getSignature()).getMethod();
+        Class<?> targetType = joinPoint.getTarget().getClass();
+        Method method = AopUtils.getMostSpecificMethod(signature, targetType);
         Class<?> returnType = method.getReturnType();
 
-        // ── 响应式路径：从 Reactor Context 读取用户，延迟到订阅时校验 ──
+        // 订阅时重新获取身份。鉴权成功前不得进入方法体，包括创建 Publisher 时的副作用。
         if (Mono.class.isAssignableFrom(returnType)) {
-            @SuppressWarnings("unchecked")
-            Mono<Object> downstream = (Mono<Object>) joinPoint.proceed();
-            return currentUserProvider.getCurrentUserMono()
-                    .flatMap(userOpt -> {
-                        try {
-                            enforce(method, joinPoint.getTarget().getClass(),
-                                    userOpt.orElse(null), joinPoint);
-                        } catch (RuntimeException e) {
-                            return Mono.error(e);
-                        }
-                        return downstream;
-                    });
+            return Mono.defer(currentUserProvider::getCurrentUserMono)
+                    .defaultIfEmpty(java.util.Optional.empty())
+                    .flatMap(user -> (Mono<?>) invokeAuthorized(method, joinPoint, user.orElse(null)));
         }
         if (Flux.class.isAssignableFrom(returnType)) {
-            @SuppressWarnings("unchecked")
-            Flux<Object> downstream = (Flux<Object>) joinPoint.proceed();
-            return currentUserProvider.getCurrentUserMono()
-                    .flatMapMany(userOpt -> {
-                        try {
-                            enforce(method, joinPoint.getTarget().getClass(),
-                                    userOpt.orElse(null), joinPoint);
-                        } catch (RuntimeException e) {
-                            return Flux.error(e);
-                        }
-                        return downstream;
-                    });
+            return Mono.defer(currentUserProvider::getCurrentUserMono)
+                    .defaultIfEmpty(java.util.Optional.empty())
+                    .flatMapMany(user -> (Flux<?>) invokeAuthorized(method, joinPoint, user.orElse(null)));
         }
-
-        // ── 同步路径：ThreadLocal（Micrometer Context Propagation 已还原） ──
-        CurrentUser user = CurrentUserHolder.get();
-        enforce(method, joinPoint.getTarget().getClass(), user, joinPoint);
+        enforce(method, targetType, currentUserProvider.getCurrentUser().orElse(null), joinPoint);
         return joinPoint.proceed();
     }
 
-    // ── 权限执行逻辑（同步/响应式共用） ─────────────────────────────────
+    private Object invokeAuthorized(Method method, ProceedingJoinPoint joinPoint, CurrentUser user) {
+        enforce(method, joinPoint.getTarget().getClass(), user, joinPoint);
+        try {
+            return joinPoint.proceed();
+        } catch (Throwable failure) {
+            throw Exceptions.propagate(failure);
+        }
+    }
 
     private void enforce(Method method, Class<?> clazz, CurrentUser user,
                          ProceedingJoinPoint joinPoint) {

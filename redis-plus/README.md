@@ -90,7 +90,7 @@
 |-------------|-------------------|
 | JDK         | `25`              |
 | Spring Boot | `4.2.0+`          |
-| Gradle      | `9.8.1`（Kotlin DSL） |
+| Gradle      | `9.9.4`（Kotlin DSL） |
 
 > 构建使用 JDK 25 toolchain，不需要 `--enable-preview`。
 
@@ -249,7 +249,9 @@ redis-plus:
 - **编译校验**：Java 编译任务启用 Error Prone、`-Werror` 与 NullAway `ERROR`。
 - **默认序列化**：`JacksonValueSerializer` 使用显式 `{ "@type", "payload" }` envelope；目标类型为 `Object` 时校验 envelope 类型白名单。
 - **Spring Cache**：缓存 starter 注册 `RedisPlusCacheManager`，标准 `@Cacheable` 可复用三级缓存能力。
-- **幂等状态**：`IdempotentState` record 存储 `PROCESSING`、`DONE`、`FAILED` 和结果元数据。
+- **幂等执行权**：每次抢占使用独立的 `executionId`。执行器把同一个序列化占位快照用于抢占和结果提交。自定义 `IdempotentStateStore` 应原子实现 `tryAcquire`、`compareAndSet` 和 `compareAndDelete`，按快照原值比较。自定义序列化器须保留执行标识，比较失败不得写入或改变剩余有效期。
+- **处理超时**：`redis-plus.idempotent.processing-timeout` 默认 10 分钟。处理和结果有效期均至少 1 毫秒。占位到期后新请求可以执行，迟到成功抛出 `RedisPlusException`，迟到失败保留原业务异常。结果序列化或存储异常不会主动将成功的业务标记为可重试失败。
+- **业务边界**：同一幂等键的所有写入方须执行同一比较规则。切换存储契约前应停止接收新请求并等待在途任务结束。状态比较只保护幂等记录，保护数据库和消息等实际副作用仍需要业务唯一约束或事务发件箱。
 - **队列默认工厂**：`redis-plus.queue.key-prefix` 派生 List/Stream 前缀，
   `redis-plus.queue.default-consumer-group` 会成为 `RedisQueueFactory#createStreamQueue(queueName, type)` 的默认消费组；
   `max-retry-attempts`、`batch-size`、`poll-timeout` 会直接作用于消费运行时；

@@ -1,6 +1,8 @@
 package io.github.guanxiangkai.redis.plus.autoconfigure;
 
+import io.github.guanxiangkai.redis.plus.core.exception.RedisPlusException;
 import io.github.guanxiangkai.redis.plus.core.script.DefaultRedisScriptExecutor;
+import io.github.guanxiangkai.redis.plus.idempotent.impl.RedisIdempotentExecutor;
 import io.github.guanxiangkai.redis.plus.idempotent.IdempotentState;
 import io.github.guanxiangkai.redis.plus.idempotent.impl.RedisIdempotentStateStore;
 import io.github.guanxiangkai.redis.plus.lock.DistributedLock;
@@ -29,6 +31,7 @@ import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Testcontainers(disabledWithoutDocker = true)
 class RedisPlusRedisIntegrationTest {
@@ -57,15 +60,51 @@ class RedisPlusRedisIntegrationTest {
     void idempotentStateStore_tryAcquireIsAtomic() {
         StringRedisTemplate template = redisTemplate();
         var serializer = new JacksonValueSerializer(new ObjectMapper());
-        var store = new RedisIdempotentStateStore(template, new DefaultRedisScriptExecutor(template), serializer);
+        var store = new RedisIdempotentStateStore(template);
 
-        Optional<String> first = store.tryAcquire("it:idempotent:1", Duration.ofSeconds(30));
-        Optional<String> second = store.tryAcquire("it:idempotent:1", Duration.ofSeconds(30));
+        String owner = serializer.serialize(IdempotentState.processing());
+        String other = serializer.serialize(IdempotentState.processing());
+        Optional<String> first = store.tryAcquire("it:idempotent:1", owner, Duration.ofSeconds(30));
+        Optional<String> second = store.tryAcquire("it:idempotent:1", other, Duration.ofSeconds(30));
 
         assertThat(first).isEmpty();
-        assertThat(second).isPresent();
-        assertThat(serializer.deserialize(second.get(), IdempotentState.class).getStatus())
+        assertThat(second).contains(owner);
+        assertThat(store.compareAndDelete("it:idempotent:1", other)).isFalse();
+        assertThat(store.compareAndDelete("it:idempotent:1", owner)).isTrue();
+        assertThat(store.compareAndSet("it:idempotent:1", owner, other, Duration.ofSeconds(10))).isFalse();
+        assertThat(store.getStatus("it:idempotent:1")).isEmpty();
+        assertThat(serializer.deserialize(second.orElseThrow(), IdempotentState.class).status())
                 .isEqualTo(IdempotentState.Status.PROCESSING);
+    }
+
+    @Test
+    void lateCompletionAndFailureCannotReplaceNewResult() {
+        StringRedisTemplate template = redisTemplate();
+        var serializer = new JacksonValueSerializer(new ObjectMapper());
+        var store = new RedisIdempotentStateStore(template);
+        var executor = new RedisIdempotentExecutor(store, serializer, "it:late");
+        Duration ttl = Duration.ofMinutes(30);
+        for (boolean fail : new boolean[]{false, true}) {
+            String key = "order-" + fail;
+            String redisKey = "it:late:" + key;
+            var failure = new IllegalStateException("业务失败");
+            var thrown = assertThatThrownBy(() -> executor.executeOnce(key, Duration.ofSeconds(30), () -> {
+                // 用立即到期的占位模拟超时，在原任务返回前完成后继请求。
+                assertThat(template.expire(redisKey, Duration.ZERO)).isTrue();
+                assertThat(executor.executeOnce(key, ttl, () -> "new")).isEqualTo("new");
+                if (fail) {
+                    throw failure;
+                }
+                return "stale";
+            }));
+            if (fail) {
+                thrown.isSameAs(failure);
+            } else {
+                thrown.isInstanceOf(RedisPlusException.class).hasMessageContaining("执行权");
+            }
+            assertThat(executor.executeOnce(key, ttl, () -> "duplicate")).isEqualTo("new");
+            assertThat(template.getExpire(redisKey, TimeUnit.MINUTES)).isGreaterThan(25L);
+        }
     }
 
     @Test

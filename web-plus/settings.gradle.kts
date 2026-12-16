@@ -47,6 +47,9 @@ dependencyResolutionManagement {
 rootProject.name = rootDir.name
 
 include(
+    "web-plus-entity",
+    "web-plus-jpa",
+    "web-plus-full-starter",
     "web-plus-core",
     "web-plus-error",
     "web-plus-web",

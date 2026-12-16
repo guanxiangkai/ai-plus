@@ -187,6 +187,8 @@ redis-plus:
     enabled: true
     # 幂等状态 Key 前缀（最终 Key = key-prefix + @Idempotent 的 key 表达式）
     key-prefix: ${REDIS_PLUS_IDEMPOTENT_PREFIX:demo:idempotent:}
+    # 执行占位的有效期，独立于结果保存时间，应大于业务正常执行耗时
+    processing-timeout: 10m
 
   # ---------- 队列 ----------
   queue:

@@ -14,7 +14,7 @@ hutool = "5.8.48"              # hutool-crypto：国密 SM4、AES-CBC；hutool-c
 slf4j = "2.0.20"               # SLF4J API：库模块只绑定门面，不绑定实现
 
 # ─────────────────────────── SQL 调试 ────────────────────────────
-datasource-proxy = "1.11.1"      # datasource-proxy —— JDBC 代理层 SQL 追踪（比 P6Spy 更活跃，零连接池侵入）
+datasource-proxy = "1.11.2"      # datasource-proxy —— JDBC 代理层 SQL 追踪（比 P6Spy 更活跃，零连接池侵入）
 
 # ─────────────────────────── 连接池（可选）────────────────────────
 druid = "1.2.28"              # Alibaba Druid 连接池 —— 与 HikariCP 二选一（可选）

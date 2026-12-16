@@ -68,5 +68,11 @@
       <type>jar</type>
       <version>${proguardVersion}</version>
     </dependency>
+    <dependency>
+      <groupId>org.json</groupId>
+      <artifactId>json</artifactId>
+      <type>jar</type>
+      <version>${jsonVersion}</version>
+    </dependency>
   </dependencies>
 </plugin>

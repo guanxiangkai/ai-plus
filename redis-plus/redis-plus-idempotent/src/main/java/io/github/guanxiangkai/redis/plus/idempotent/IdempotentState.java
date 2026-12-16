@@ -1,12 +1,13 @@
 package io.github.guanxiangkai.redis.plus.idempotent;
 
 import java.time.Instant;
+import java.util.UUID;
 
 /**
- * Structured idempotent operation state envelope.
+ * 幂等状态快照。每次进入 PROCESSING 时分配独立执行标识，完成或失败时保留该标识。
  */
 @SuppressWarnings("NullAway")
-public record IdempotentState(Status status, String resultJson, String resultType, Instant createdAt) {
+public record IdempotentState(Status status, String resultJson, String resultType, Instant createdAt, UUID executionId) {
 
     public enum Status {
         PROCESSING, DONE, FAILED
@@ -27,31 +28,18 @@ public record IdempotentState(Status status, String resultJson, String resultTyp
         }
     }
 
+    /** 创建独立的执行占位，即使创建时间相同也能区分不同请求。 */
     public static IdempotentState processing() {
-        return new IdempotentState(Status.PROCESSING, null, null, Instant.now());
+        return new IdempotentState(Status.PROCESSING, null, null, Instant.now(), UUID.randomUUID());
     }
 
-    public static IdempotentState done(String resultJson, String resultType) {
-        return new IdempotentState(Status.DONE, resultJson, resultType, Instant.now());
+    /** 生成本次执行的成功快照。 */
+    public IdempotentState done(String json, String type) {
+        return new IdempotentState(Status.DONE, json, type, Instant.now(), executionId);
     }
 
-    public static IdempotentState failed() {
-        return new IdempotentState(Status.FAILED, null, null, Instant.now());
-    }
-
-    public Status getStatus() {
-        return status;
-    }
-
-    public String getResultJson() {
-        return resultJson;
-    }
-
-    public String getResultType() {
-        return resultType;
-    }
-
-    public Instant getCreatedAt() {
-        return createdAt;
+    /** 生成本次执行的失败快照。 */
+    public IdempotentState failed() {
+        return new IdempotentState(Status.FAILED, null, null, Instant.now(), executionId);
     }
 }
