@@ -42,6 +42,12 @@ versions-plugin = "0.67.0"     # Ben Manes Versions Plugin：依赖更新检查
 maven-publish-plugin = "0.37.0" # Vanniktech Maven Publish：Central Portal 上传与内存 GPG 签名
 
 [libraries]
+# 仅用于 web-plus-resilience。随 Spring Cloud BOM 对齐，升级时复验半开许可、取消和并发拒绝。
+resilience4j-bulkhead = { group = "io.github.resilience4j", name = "resilience4j-bulkhead" }
+resilience4j-circuitbreaker = { group = "io.github.resilience4j", name = "resilience4j-circuitbreaker" }
+# 使用 Boot BOM 的 Reactor Test 检查延迟订阅、终止及取消。
+reactor-test = { group = "io.projectreactor", name = "reactor-test" }
+
 vertx-core = { module = "io.vertx:vertx-core", version.ref = "vertx" }
 vertx-web = { module = "io.vertx:vertx-web", version.ref = "vertx" }
 powerjob-guava = { module = "com.google.guava:guava", version.ref = "guava" }

@@ -51,6 +51,7 @@ include(
     "web-plus-jpa",
     "web-plus-full-starter",
     "web-plus-core",
+    "web-plus-resilience",
     "web-plus-error",
     "web-plus-web",
     "web-plus-security",
