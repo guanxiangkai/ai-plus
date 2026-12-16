@@ -8,7 +8,7 @@ Web Plus 是面向 Spring Boot 4 / WebFlux 的企业级 Web 增强框架骨架�
 | --- | --- |
 | `web-plus-core` | 通用模型、常量、基础 SPI、响应结构、Reactor/异步上下文传播和工具 |
 | `web-plus-error` | 统一异常、错误码、全局异常处理和错误码文档贡献 |
-| `web-plus-web` | WebFlux 基础能力、Controller/Service/Repository 基类、JPA Plus/MapStruct Plus 集成、接口入参出参加密 |
+| web-plus-web | WebFlux、HTTP 客户端、当前用户桥接和接口加密 |
 | `web-plus-security` | 当前用户上下文、认证过滤器、鉴权注解、安全自动配置、请求参数令牌解析 |
 | `web-plus-license` | 标准签名许可证签发与校验，不依赖 Spring |
 | `web-plus-license-starter` | 按需引入的离线授权、在线短期租约、启动及 WebFlux 请求校验 |
@@ -19,7 +19,31 @@ Web Plus 是面向 Spring Boot 4 / WebFlux 的企业级 Web 增强框架骨架�
 | `web-plus-dict` | 基于 Redis Plus 三级缓存的字典翻译与刷新 |
 | `web-plus-mq` | Spring Cloud Stream 消息、Observation 与消费线程 TraceId 恢复能力 |
 | `web-plus-job` | PowerJob Worker 公共处理器 |
-| `web-plus-starter` | 通用聚合入口；强制授权 starter 由业务项目单独引入 |
+| web-plus-starter | WebFlux 与安全的最小入口 |
+| web-plus-entity | 持久化实体与字段注解 |
+| web-plus-jpa | Controller、Service、Repository、审计及数据权限 |
+| web-plus-full-starter | 包含通用扩展和接口保护的完整入口 |
+
+## 接入选择
+
+最小入口只包含核心、错误、WebFlux 和安全模块。身份透传需要配置可信令牌。
+需要防重和限流时显式引入 web-plus-protection。需要 JPA 实体基类时选择 web-plus-entity，
+通用增删改查和数据权限使用 web-plus-jpa。完整入口包含这些扩展以及日志、字典、文档、
+Excel、消息与任务。软件许可单独接入。字典依赖缓存与锁，队列、幂等和限流独立选择。
+
+ExternalHttpClient.getText 返回 Mono，调用方应组合响应链并传递取消。
+ExcelSupport.exportChunks 直接将工作簿分块写入响应。响应消费者负责释放接收的缓冲区。
+
+## 扩展契约
+
+- 外部 HTTP 调用通过 ExternalHttpClientCustomizer 配置独立的 WebClient.Builder。
+  注册多个 Bean 时使用 Spring 的 Order 指定顺序，可单独挂载链路追踪、超时策略或连接器。
+  对具有副作用的请求不默认重试。
+- 权限注解通过 CurrentUserProvider 获取调用身份，交给 PermissionResolver 执行权限及角色判断。
+  响应式方法在订阅时先鉴权，再进入业务方法，重复订阅会重新校验。
+- 业务自定义导出样式时声明 ExcelStyleStrategyFactory Bean，构造参数传入场景和策略的映射，
+  例如 Map.of(ExcelStyleType.PRINT, printStyle)。未指定的样式使用内置策略。
+  每次导出独立创建有状态的 WriteHandler，避免跨工作簿共享行列信息。
 
 ## 设计原则
 
@@ -48,7 +72,7 @@ Web Plus 是面向 Spring Boot 4 / WebFlux 的企业级 Web 增强框架骨架�
 | --- | --- |
 | JDK | Oracle GraalVM 25（最新 GA 修复版） |
 | Spring Boot | 4.2.0+ |
-| Gradle | 9.8.1+ |
+| Gradle | 9.9.4+ |
 
 ### 推荐方式：Starter
 

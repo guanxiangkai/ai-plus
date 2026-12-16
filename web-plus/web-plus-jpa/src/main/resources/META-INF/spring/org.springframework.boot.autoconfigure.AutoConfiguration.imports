@@ -1,0 +1,2 @@
+io.github.guanxiangkai.web.plus.web.config.WebPlusJpaAutoConfiguration
+io.github.guanxiangkai.web.plus.web.aot.WebNativeConfiguration

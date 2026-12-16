@@ -5,6 +5,7 @@ import org.gradle.process.CommandLineArgumentProvider
 dependencies {
     // 混淆器只作为测试用外部进程工具，不链接或打入本模块。
     testRuntimeOnly(libs.proguard)
+    testRuntimeOnly(libs.json)
 }
 
 // 独立验签入口只使用 JDK，不需要混淆器或业务依赖。

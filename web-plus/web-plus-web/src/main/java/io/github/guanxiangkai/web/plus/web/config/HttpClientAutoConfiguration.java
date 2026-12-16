@@ -1,6 +1,8 @@
 package io.github.guanxiangkai.web.plus.web.config;
 
 import io.github.guanxiangkai.web.plus.web.client.ExternalHttpClient;
+import io.github.guanxiangkai.web.plus.web.client.ExternalHttpClientCustomizer;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -25,7 +27,10 @@ public class HttpClientAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public ExternalHttpClient externalHttpClient(WebClient.Builder webClientBuilder) {
-        return new ExternalHttpClient(webClientBuilder);
+    public ExternalHttpClient externalHttpClient(WebClient.Builder webClientBuilder,
+                                                 ObjectProvider<ExternalHttpClientCustomizer> customizers) {
+        WebClient.Builder dedicated = webClientBuilder.clone();
+        customizers.orderedStream().forEach(customizer -> customizer.customize(dedicated));
+        return new ExternalHttpClient(dedicated);
     }
 }

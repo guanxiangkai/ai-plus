@@ -1,6 +1,6 @@
 # AI Plus
 
-AI Plus 是 JPA Plus、Redis Plus 与 Web Plus 的 Java monorepo，并提供独立的 Artifact Plus 制品构建工具。三个运行时能力族和构建工具共享质量门禁；44 个 Maven 模块独立维护版本。
+AI Plus 是 JPA Plus、Redis Plus 与 Web Plus 的 Java monorepo，并提供独立的 Artifact Plus 制品构建工具。三个运行时能力族和构建工具共享质量门禁；47 个 Maven 模块独立维护版本。
 
 ## 仓库结构
 
@@ -8,7 +8,7 @@ AI Plus 是 JPA Plus、Redis Plus 与 Web Plus 的 Java monorepo，并提供独�
 | --- | --- | ---: |
 | `jpa-plus/` | JPA 查询、字段治理、拦截、审计、多数据源与分片 | 8 |
 | `redis-plus/` | Redis 核心、锁、缓存、限流、幂等、队列与治理 | 19 |
-| `web-plus/` | WebFlux、安全、业务授权、防护、日志、文档、Excel、消息与任务 | 14 |
+| `web-plus/` | WebFlux、安全、业务授权、防护、日志、文档、Excel、消息与任务 | 17 |
 | `artifact-plus/` | 业务 JAR 的可选成员混淆、完整制品签名、Gradle/Maven 接入与独立验签 | 3 |
 
 根 Gradle composite build 会把 Web Plus 使用的 JPA Plus、Redis Plus Maven 坐标替换为同仓源码模块，因此一次构建可以验证完整依赖图。
@@ -58,18 +58,25 @@ Web 响应转换链使用每个策略的返回值，允许返回新对象和不�
 | Java | Oracle GraalVM 25（由 setup-java 解析最新 GA 修复版） | 统一工具链基线，不启用预览特性 |
 | Spring Boot | 4.2.0 | [官方稳定发布](https://github.com/spring-projects/spring-boot/releases/tag/v4.2.0) |
 | Spring Cloud | 2026.0.0 | [官方兼容矩阵](https://spring.io/projects/spring-cloud/)对应 Boot 4.2.x |
-| Gradle | 9.8.1 | [官方版本元数据](https://services.gradle.org/versions/current)与 Wrapper SHA-256 一致 |
-| Redis 原语 | Redisson 4.8.0、Bucket4j 8.23.0 | 复用分布式锁和令牌桶实现，保持已有 SPI |
+| Gradle | 9.9.4 | [官方版本元数据](https://services.gradle.org/versions/current)与 Wrapper SHA-256 一致 |
+| Redis 原语 | Redisson 4.9.0、Bucket4j 8.23.0 | 复用分布式锁和令牌桶实现，保持已有 SPI |
 | 查询映射缓存 | Caffeine，由 Boot BOM 托管 | [官方容量淘汰机制](https://github.com/ben-manes/caffeine/wiki/Eviction)与[原子加载](https://github.com/ben-manes/caffeine/wiki/Population)，无需自研 LRU |
 | Lombok | 1.18.48 | [官方发布说明](https://projectlombok.org/changelog)；FreeFair 统一配置编译、测试和 delombok |
-| NullAway | 0.14.4 | [官方修复说明](https://github.com/uber/NullAway/releases/tag/v0.14.4)；搭配 Error Prone 2.53.0，保持默认检查模式 |
+| NullAway | 0.14.4 | [官方修复说明](https://github.com/uber/NullAway/releases/tag/v0.14.4)；搭配 Error Prone 2.54.0，保持默认检查模式 |
 | 制品保护 | ProGuard 7.10.0、JDK RSA-PSS | 独立构建工具；成员混淆、完整 JAR 签名与部署端验签分别负责不同边界 |
-| 构建 API 与工具 | Maven API 3.10.2、Versions Plugin 0.67.0 | Maven 3 稳定 API；不采用 Maven 4 RC |
+| 构建 API 与工具 | Maven API 3.10.3、Versions Plugin 0.67.0 | Maven 3 稳定 API；不采用 Maven 4 RC |
 
 依赖升级需要 Linux CI 验证编译器、生成代码、自动装配与回归行为。版本已发布或源码已修改，
 都不能替代构建通过的证据。现有 Gradle 配置缓存、Version Catalog、Spring BOM、
 Redisson、Caffeine、Spring Cloud Stream 与 Micrometer 继续作为复用基础；
 新增抽象只服务具体变化点。
+
+## 选择依赖
+
+仅接入 WebFlux 和认证时使用 web-plus-starter。持久化 CRUD 使用 web-plus-jpa。
+需要防重复提交、限流、日志、字典、文档、Excel、Kafka 和 PowerJob 的应用可选择
+web-plus-full-starter。接口保护须显式引入 web-plus-protection 或完整入口，软件许可独立选择。
+只用字典时引入 web-plus-dict 即可。各模块版本以版本清单为准。
 
 ## 坐标与版本
 

@@ -30,7 +30,7 @@
 |-------------------|--------------------------------------------------------------------------------|-----------------------------------------------------------|
 | 查询增强              | Lambda DSL、多表 Join、分页优化、多方言 SQL 编译                                             | `QueryWrapper` / `JoinWrapper`                            |
 | GROUP BY / HAVING | 聚合分组查询，HAVING 支持聚合函数条件                                                         | `groupBy()` / `having(AggregateCondition)`                |
-| Keyset 深分页        | 基于游标的深分页优化，性能与页码无关                                                             | `QueryExecutor.pageKeyset()` / `KeysetCursor`             |
+| Keyset 深分页        | 按唯一顺序续查，避免偏移扫描                                                             | `QueryExecutor.pageKeyset()` / `KeysetCursor`             |
 | ID 生成             | 雪花算法 / UUID / 自定义策略                                                            | `@AutoId`                                                 |
 | 自动填充              | 创建/更新人、创建/更新时间自动填充                                                             | `@CreateTime` / `@UpdateTime` / `@CreateBy` / `@UpdateBy` |
 | 字段加密              | 保存前加密、查询后解密，由密钥提供者按密钥标识解析                                                  | `@Encrypt` / `EncryptKeyProvider`                         |
@@ -367,20 +367,20 @@ var results = queryExecutor.list(
 
 ### Keyset 深分页（高性能翻页）
 
-排序字段必须非空、形成稳定且唯一的顺序，并出现在返回类型中。游标通过统一字段访问器读取私有及继承字段；
-字段缺失、值为 `null` 或不可访问时显式报错，避免返回不完整游标。当前游标比较不支持可空排序列，
-使用前应在查询条件或数据约束中排除排序值为 SQL `NULL` 的记录。
+排序列必须非空、互不重复并形成稳定的唯一全序。字段级 `@Id` 的各列必须参与排序。
+游标按列名和方向校验全部排序值，支持继承字段与字段级 `@Column(name = ...)`。查询会检查
+本页及探测行，遇到空键、相邻重复键或排序不匹配即报错。调用方仍应通过唯一约束、稳定排序键
+和恰当的组合索引保证正确性与性能。对外提供游标时，用服务端校验的上下文绑定身份、筛选和授权范围，
+每次请求都应重新鉴权。
 
 ```java
-// 首页
-KeysetPageResult<Order> page1 = queryExecutor.pageKeyset(
-        QueryWrapper.from(Order.class).orderByDesc(Order::getId),
-        KeysetCursor.first(20)
-);
-
-// 下一页（使用上一页返回的游标，无 OFFSET 全表扫描）
-if (page1.hasNext()) {
-    KeysetPageResult<Order> page2 = queryExecutor.pageKeyset(wrapper, page1.nextCursor());
+QueryWrapper<Order> wrapper = QueryWrapper.from(Order.class)
+        .orderByDesc(Order::getCreatedTime)
+        .orderByAsc(Order::getId);
+KeysetPageResult<Order> page = queryExecutor.pageKeyset(wrapper, KeysetCursor.first(20));
+while (page.hasNext()) {
+    // 当前页处理完成后，使用同一查询和末行的排序值继续翻页。
+    page = queryExecutor.pageKeyset(wrapper, page.nextCursor());
 }
 ```
 
@@ -499,6 +499,35 @@ if (page1.hasNext()) {
     // 继续翻页 ...
 }
 ```
+
+### 跨分片前向翻页
+
+连续读取时使用 `executeSeek`。每片在数据库中按同一全序执行严格越过游标的查询，
+下推 `LIMIT pageSize + 1`，返回数量不足上限表示该片已读完。应用层用优先队列做多路归并，
+不查总数。每页 50 条、8 个分片时，单批至多接收 408 条候选记录。需要任意页码或精确总数时，选用
+`executePaged` 并评估全量内存开销。
+
+```java
+// 按时间倒序、全局唯一主键升序排列，两个字段均非空。
+record OrderKey(LocalDateTime time, Long id) {}
+Comparator<OrderKey> order = Comparator.comparing(OrderKey::time).reversed().thenComparing(OrderKey::id);
+Optional<OrderKey> after = Optional.empty();
+do {
+    var page = crossShardQueryExecutor.executeSeek(
+            orderRule,
+            (target, cursor, limit) -> orderRepository.fetchAfter(target, cursor, limit),
+            (Order row) -> new OrderKey(row.getCreatedTime(), row.getId()),
+            order, after, 50);
+    // 消费 page.content()，末页的 nextCursor 为空。
+    after = page.nextCursor();
+} while (after.isPresent());
+```
+
+示例中 `fetchAfter` 由应用实现。续页在原有筛选和权限条件上追加
+`AND (created_time < :time OR (created_time = :time AND id > :id))`，保持
+`ORDER BY created_time DESC, id ASC`，首屏省略游标条件。分片内主键可能重复时，把库表标识
+一起纳入排序键和续页条件。数据库与 Java 的排序、精度、字符比较必须一致。该接口不会创建跨片快照，
+对并发写入期间的完整性有严格要求时需要固定读视图或业务快照。
 
 ### 审计快照序列化（`SnapshotSerializer`）
 

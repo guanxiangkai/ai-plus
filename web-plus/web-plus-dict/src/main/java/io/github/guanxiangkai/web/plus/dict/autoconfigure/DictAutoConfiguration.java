@@ -35,7 +35,7 @@ import java.util.List;
  * </p>
  * <ul>
  *   <li>当前应用为 WebFlux 响应式 Web 应用</li>
- *   <li>classpath 中存在 {@link ThreeLevelCacheTemplate}（引入了 redis-plus-starter）</li>
+ *   <li>classpath 中存在 {@link ThreeLevelCacheTemplate}（引入了 redis-plus-cache-starter）</li>
  *   <li>容器中注册 {@link ThreeLevelCacheTemplate} Bean</li>
  *   <li>{@code web-plus.dict.enabled} 为 {@code true}（默认）</li>
  * </ul>

@@ -1,7 +1,7 @@
 import org.gradle.api.plugins.jvm.JvmTestSuite
 
 dependencies {
-    api(projects.webPlusCore)
+    api(projects.webPlusEntity)
     api(libs.micrometer.tracing)
     implementation(libs.bundles.log.runtime)
     compileOnly(libs.bundles.log.compileOnly)

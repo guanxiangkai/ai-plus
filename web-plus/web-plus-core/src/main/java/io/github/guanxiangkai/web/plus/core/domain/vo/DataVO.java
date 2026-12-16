@@ -6,7 +6,7 @@ import lombok.EqualsAndHashCode;
 import java.io.Serial;
 
 /**
- * 数据详情视图对象（对应 {@link io.github.guanxiangkai.web.plus.core.entity.DataEntity}）
+ * 数据详情视图对象（对应 {@code DataEntity}）
  * <p>
  * 在 {@link BaseVO} 基础上增加 {@code remark}、{@code enabled}、{@code sortOrder}。
  * </p>

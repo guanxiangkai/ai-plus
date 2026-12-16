@@ -44,10 +44,11 @@ public interface QueryExecutor {
      * Keyset 深分页查询
      *
      * <p>相比传统 OFFSET 分页，Keyset Pagination 通过将上一页最后一条记录的排序键值转换为
-     * {@code WHERE} 条件来定位下一页起点，性能与页码无关（恒定 O(log N)）。</p>
+     * {@code WHERE} 条件来定位下一页起点，实际成本取决于索引与执行计划。</p>
      *
      * <p>要求 {@code wrapper} 必须包含至少一个 {@code orderByAsc/Desc} 排序条件，
-     * 且排序字段应具有唯一性或结合主键保证游标精确定位。</p>
+     * 列值必须非空并形成唯一全序。实体以字段标注 {@code @Id} 时，所有主键字段均须参与排序。
+     * 翻页期间不得改变查询范围、列顺序或方向。</p>
      *
      * @param wrapper 查询条件构造器（必须含有排序）
      * @param cursor  上一页游标；首页请传 {@link KeysetCursor#first(int)}

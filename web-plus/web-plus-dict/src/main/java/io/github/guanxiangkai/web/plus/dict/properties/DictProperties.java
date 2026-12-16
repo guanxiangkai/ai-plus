@@ -22,7 +22,7 @@ import java.time.Duration;
  * <pre>
  * web-plus:
  *   dict:
- *     enabled: true          # 是否启用字典回显（默认 true，需要 redis-plus-starter）
+ *     enabled: true          # 是否启用字典回显（默认 true，需要 redis-plus-cache-starter）
  *     key-prefix: dict       # 文档用途字段（实际 key 由 ThreeLevelCacheTemplate 管理）
  *     ttl: 24h               # L2 Redis 缓存 TTL（默认 24 小时）
  *     fail-fast: false       # 启动初始化失败是否阻断应用（默认 false）

@@ -51,17 +51,17 @@ class SecurityAutoConfigurationTest {
     }
 
     @Test
-    void shouldCreatePermissionAspectOnlyWhenAspectjIsPresent() throws NoSuchMethodException {
+    void shouldAlwaysActivatePermissionAspectForSecurityConsumers() throws NoSuchMethodException {
         Method method = SecurityAutoConfiguration.class.getMethod(
                 "authPermissionAspect",
                 io.github.guanxiangkai.web.plus.security.spi.PermissionResolver.class,
                 io.github.guanxiangkai.web.plus.core.spi.CurrentUserProvider.class
         );
 
-        ConditionalOnClass annotation = method.getAnnotation(ConditionalOnClass.class);
-
-        assertThat(annotation).isNotNull();
-        assertThat(annotation.name()).containsExactly("org.aspectj.lang.ProceedingJoinPoint");
+        assertThat(method.getAnnotation(ConditionalOnClass.class)).isNull();
+        assertThat(method.getAnnotation(org.springframework.context.annotation.Bean.class)).isNotNull();
+        assertThat(SecurityAutoConfiguration.class.getAnnotation(
+                org.springframework.context.annotation.EnableAspectJAutoProxy.class)).isNotNull();
     }
 
     @Test

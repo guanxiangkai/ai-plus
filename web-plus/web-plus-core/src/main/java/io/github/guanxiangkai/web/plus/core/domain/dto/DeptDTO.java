@@ -6,7 +6,7 @@ import lombok.EqualsAndHashCode;
 import java.io.Serial;
 
 /**
- * 部门更新 DTO（对应 {@link io.github.guanxiangkai.web.plus.core.entity.DeptEntity}）
+ * 部门更新 DTO（对应 {@code DeptEntity}）
  *
  * @author guanxiangkai
  * @since 1.0.0

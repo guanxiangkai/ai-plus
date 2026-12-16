@@ -19,11 +19,14 @@ gradlePlugin {
 }
 
 val proguardVersion = libs.versions.proguard
+val jsonVersion = libs.versions.json
 
 tasks.named<ProcessResources>("processResources") {
     val resolvedProguardVersion = proguardVersion.get()
+    val resolvedJsonVersion = jsonVersion.get()
+    inputs.property("jsonVersion", resolvedJsonVersion)
     inputs.property("proguardVersion", resolvedProguardVersion)
     filesMatching("META-INF/artifact-plus-tool.properties") {
-        expand("proguardVersion" to resolvedProguardVersion)
+        expand("proguardVersion" to resolvedProguardVersion, "jsonVersion" to resolvedJsonVersion)
     }
 }

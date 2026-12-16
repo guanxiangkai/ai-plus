@@ -19,7 +19,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingClass;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -57,6 +56,7 @@ import java.util.List;
 @Slf4j
 @AutoConfiguration
 @EnableWebFluxSecurity
+@org.springframework.context.annotation.EnableAspectJAutoProxy
 @EnableReactiveMethodSecurity
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.REACTIVE)
 @EnableConfigurationProperties({TrustedForwardProperties.class, SecurityPermitProperties.class})
@@ -189,7 +189,6 @@ public class SecurityAutoConfiguration {
      * <p>权限和当前用户由共享桥接 Bean 提供，不再为下游服务同时启动第二套 JWT 过滤链。</p>
      */
     @Bean
-    @ConditionalOnClass(name = "org.aspectj.lang.ProceedingJoinPoint")
     @ConditionalOnMissingBean(AuthPermissionAspect.class)
     public AuthPermissionAspect authPermissionAspect(PermissionResolver permissionResolver,
                                                       CurrentUserProvider currentUserProvider) {

@@ -5,7 +5,10 @@ import io.github.guanxiangkai.jpa.plus.field.autofill.annotation.UpdateTime;
 import io.github.guanxiangkai.jpa.plus.field.id.annotation.AutoId;
 import io.github.guanxiangkai.jpa.plus.interceptor.logicdelete.annotation.LogicDelete;
 import io.github.guanxiangkai.jpa.plus.interceptor.tenant.spi.TenantIdProvider;
+import io.github.guanxiangkai.jpa.plus.query.executor.QueryExecutor;
+import io.github.guanxiangkai.jpa.plus.query.pagination.KeysetCursor;
 import io.github.guanxiangkai.jpa.plus.query.wrapper.DeleteWrapper;
+import io.github.guanxiangkai.jpa.plus.query.wrapper.QueryWrapper;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityManager;
@@ -30,6 +33,7 @@ import org.springframework.data.jpa.domain.DeleteSpecification;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -99,6 +103,36 @@ class JpaPlusRepositoryLifecycleIntegrationTest {
         Number physicalRows = (Number) entityManager.createNativeQuery("select count(*) from logic_records")
                 .getSingleResult();
         assertThat(physicalRows.longValue()).isEqualTo(1L);
+    }
+
+    @Test
+    void keysetPages_keepMixedOrderAcrossEqualValuesAndRestoreTheFirstPage() {
+        var saved = logicRecordRepository.saveAll(List.of(orderedRecord(1), orderedRecord(3),
+                orderedRecord(2), orderedRecord(2), orderedRecord(2), orderedRecord(1)));
+        entityManager.flush();
+        entityManager.clear();
+        var expected = saved.stream().filter(row -> row.getSortOrder() <= 2)
+                .sorted(Comparator.comparing(LogicRecord::getSortOrder).reversed().thenComparing(LogicRecord::getId))
+                .map(LogicRecord::getId).toList();
+
+        var executor = applicationContext.getBean(QueryExecutor.class);
+        var wrapper = QueryWrapper.from(LogicRecord.class)
+                .eq(LogicRecord::getTenantId, "tenant-1").le(LogicRecord::getSortOrder, 2)
+                .orderByDesc(LogicRecord::getSortOrder);
+        assertThatThrownBy(() -> executor.pageKeyset(wrapper, KeysetCursor.first(2)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("@Id");
+        wrapper.orderByAsc(LogicRecord::getId);
+        var first = executor.pageKeyset(wrapper, KeysetCursor.first(2));
+        assertThat(first.hasNext()).isTrue();
+        var second = executor.pageKeyset(wrapper, first.nextCursor());
+        assertThat(second.hasNext()).isTrue();
+        var third = executor.pageKeyset(wrapper, second.nextCursor());
+        assertThat(third.hasNext()).isFalse();
+        assertThat(first.content()).extracting(LogicRecord::getId).containsExactlyElementsOf(expected.subList(0, 2));
+        assertThat(second.content()).extracting(LogicRecord::getId).containsExactlyElementsOf(expected.subList(2, 4));
+        assertThat(third.content()).extracting(LogicRecord::getId).containsExactly(expected.getLast());
+        var restarted = executor.pageKeyset(wrapper, KeysetCursor.first(2));
+        assertThat(restarted.content()).extracting(LogicRecord::getId).containsExactlyElementsOf(expected.subList(0, 2));
     }
 
     @Test

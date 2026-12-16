@@ -1,7 +1,5 @@
 package io.github.guanxiangkai.web.plus.core.context;
 
-import jakarta.persistence.Column;
-
 import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
@@ -24,7 +22,6 @@ public record CurrentUser(
         Set<String> deptIds,
         Set<String> roles,
         Set<String> permissions,
-        @Column(name = "super_admin", comment = "是否超级管理员")
         Boolean superAdmin,
         String deviceType,
         long loginTime,
@@ -32,11 +29,11 @@ public record CurrentUser(
 ) {
 
     public CurrentUser {
-        deptIds = deptIds != null ? Collections.unmodifiableSet(deptIds) : Set.of();
-        roles = roles != null ? Collections.unmodifiableSet(roles) : Set.of();
-        permissions = permissions != null ? Collections.unmodifiableSet(permissions) : Set.of();
+        deptIds = deptIds != null ? Collections.unmodifiableSet(new java.util.LinkedHashSet<>(deptIds)) : Set.of();
+        roles = roles != null ? Collections.unmodifiableSet(new java.util.LinkedHashSet<>(roles)) : Set.of();
+        permissions = permissions != null ? Collections.unmodifiableSet(new java.util.LinkedHashSet<>(permissions)) : Set.of();
         superAdmin = Boolean.TRUE.equals(superAdmin);
-        extraClaims = extraClaims != null ? Collections.unmodifiableMap(extraClaims) : Map.of();
+        extraClaims = extraClaims != null ? Collections.unmodifiableMap(new java.util.LinkedHashMap<>(extraClaims)) : Map.of();
     }
 
     /**
