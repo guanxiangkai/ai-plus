@@ -31,6 +31,7 @@
 ## 项目地图
 
 - `web-plus-core`：通用模型、常量、基础 SPI、响应结构、Reactor/异步上下文传播和工具。
+- `web-plus-resilience`：显式接入的出站调用隔离与熔断，独立于 core 和各 Starter。
 - `web-plus-error`：统一异常、错误码、全局异常处理和错误码文档贡献。
 - `web-plus-web`：WebFlux 基础能力、Controller/Service/Repository 基类、JPA Plus 与 MapStruct Plus 集成。
 - `web-plus-security`：当前用户上下文、安全过滤器、鉴权注解、可信转发和 Token 抽象。

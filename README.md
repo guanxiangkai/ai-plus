@@ -1,6 +1,6 @@
 # AI Plus
 
-AI Plus 是 JPA Plus、Redis Plus 与 Web Plus 的 Java monorepo，并提供独立的 Artifact Plus 制品构建工具。三个运行时能力族和构建工具共享质量门禁；47 个 Maven 模块独立维护版本。
+AI Plus 是 JPA Plus、Redis Plus 与 Web Plus 的 Java monorepo，并提供独立的 Artifact Plus 制品构建工具。三个运行时能力族和构建工具共享质量门禁；48 个 Maven 模块独立维护版本。
 
 ## 仓库结构
 
@@ -8,7 +8,7 @@ AI Plus 是 JPA Plus、Redis Plus 与 Web Plus 的 Java monorepo，并提供独�
 | --- | --- | ---: |
 | `jpa-plus/` | JPA 查询、字段治理、拦截、审计、多数据源与分片 | 8 |
 | `redis-plus/` | Redis 核心、锁、缓存、限流、幂等、队列与治理 | 19 |
-| `web-plus/` | WebFlux、安全、业务授权、防护、日志、文档、Excel、消息与任务 | 17 |
+| `web-plus/` | WebFlux、安全、业务授权、防护、日志、文档、Excel、消息、任务与调用保护 | 18 |
 | `artifact-plus/` | 业务 JAR 的可选成员混淆、完整制品签名、Gradle/Maven 接入与独立验签 | 3 |
 
 根 Gradle composite build 会把 Web Plus 使用的 JPA Plus、Redis Plus Maven 坐标替换为同仓源码模块，因此一次构建可以验证完整依赖图。
