@@ -19,7 +19,7 @@ dependencies {
 
 testing {
     suites {
-        val runtimeConsumer by registering(JvmTestSuite::class) {
+        register<JvmTestSuite>("runtimeConsumer") {
             useJUnitJupiter()
             dependencies {
                 implementation(project())

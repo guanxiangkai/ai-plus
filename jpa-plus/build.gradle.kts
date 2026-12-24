@@ -67,6 +67,10 @@ configure<LombokExtension> {
 // ║                                   子模块公共配置                                                   ║
 // ╚═══════════════════════════════════════════════════════════════════════════════════════════════════╝
 subprojects {
+    pluginManager.withPlugin("java") {
+        apply(from = rootProject.file("../gradle/dependency-locking.gradle.kts"))
+    }
+
     version = requireNotNull(moduleVersions.getProperty(name)) {
         "gradle/module-versions.properties 缺少模块版本: $name"
     }

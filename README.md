@@ -118,9 +118,11 @@ Artifact Plus 测试使用一次性测试密钥，覆盖真实 ProGuard、Gradle
 
 ## 依赖治理
 
-Gradle Wrapper、三个能力族的 Version Catalog 与 GitHub Actions 由
-`.github/dependabot.yml` 每周统一检查。Spring Boot BOM 管理的依赖不再重复锁定单独版本；
-框架、插件和测试工具更新通过独立 Pull Request 进入完整 `buildAll` 质量门禁。
+Spring Boot BOM 负责依赖版本对齐。各模块的 `gradle.lockfile` 固定本仓构建实际解析的编译、运行、测试和注解处理依赖，覆盖 Web 日志模块的独立消费者测试。锁文件仅用于本仓构建，不向下游增加强制约束。
+
+更新版本目录后，在仓库根执行 `./gradlew buildAll generatePomAll --write-locks`，审查锁文件差异并随升级一起提交。再执行 `./gradlew buildAll generatePomAll` 和 `python3 .github/scripts/verify-build.py`。CI 以严格模式校验锁文件。Dependabot 提交也需要经过同一流程。
+
+**令牌兼容性**：Web 安全模块只接收不超过 64 KiB 的三段式未压缩签名令牌。使用压缩令牌的外部签发方需先改成未压缩 JWS 并重新签发。内置签发格式保持不变。许可证沿用既有的受限头部规则。JJWT 0.13.0 仍受 [GHSA-j78m-9g88-c867](https://github.com/advisories/GHSA-j78m-9g88-c867) 标记，需跟踪上游修复。
 
 ## 发布
 
