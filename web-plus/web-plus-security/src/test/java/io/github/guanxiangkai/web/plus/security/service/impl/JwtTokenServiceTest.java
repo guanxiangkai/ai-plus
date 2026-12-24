@@ -69,6 +69,11 @@ class JwtTokenServiceTest {
         );
 
         SecretKey secretKey = Keys.hmacShaKeyFor("c6Y8!rV2z@pM5#tQ9$wX3&kL7*eN1%aD4^hJ".getBytes(StandardCharsets.UTF_8));
+        String compressed = Jwts.builder().subject("example").compressWith(Jwts.ZIP.DEF)
+                .signWith(secretKey).compact();
+        assertThat(tokenService.parseToken(compressed)).isEmpty();
+        assertThat(tokenService.parseToken("a.b.c.d.e")).isEmpty();
+        assertThat(tokenService.parseToken("a.b." + "c".repeat(65536))).isEmpty();
         Date now = new Date();
         String refreshToken = Jwts.builder()
                 .subject("u1001")

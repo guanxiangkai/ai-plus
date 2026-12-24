@@ -56,8 +56,8 @@ Web 响应转换链使用每个策略的返回值，允许返回新对象和不�
 | 项目 | 采用版本或方案 | 依据与边界 |
 | --- | --- | --- |
 | Java | Oracle GraalVM 25（由 setup-java 解析最新 GA 修复版） | 统一工具链基线，不启用预览特性 |
-| Spring Boot | 4.2.0 | [官方稳定发布](https://github.com/spring-projects/spring-boot/releases/tag/v4.2.0) |
-| Spring Cloud | 2026.0.0 | [官方兼容矩阵](https://spring.io/projects/spring-cloud/)对应 Boot 4.2.x |
+| Spring Boot | 4.2.1 | [官方稳定发布](https://github.com/spring-projects/spring-boot/releases/tag/v4.2.1) |
+| Spring Cloud | 2026.0.1 | [官方兼容矩阵](https://spring.io/projects/spring-cloud/)对应 Boot 4.2.x |
 | Gradle | 9.9.4 | [官方版本元数据](https://services.gradle.org/versions/current)与 Wrapper SHA-256 一致 |
 | Redis 原语 | Redisson 4.9.0、Bucket4j 8.23.0 | 复用分布式锁和令牌桶实现，保持已有 SPI |
 | 查询映射缓存 | Caffeine，由 Boot BOM 托管 | [官方容量淘汰机制](https://github.com/ben-manes/caffeine/wiki/Eviction)与[原子加载](https://github.com/ben-manes/caffeine/wiki/Population)，无需自研 LRU |
@@ -118,9 +118,11 @@ Artifact Plus 测试使用一次性测试密钥，覆盖真实 ProGuard、Gradle
 
 ## 依赖治理
 
-Gradle Wrapper、三个能力族的 Version Catalog 与 GitHub Actions 由
-`.github/dependabot.yml` 每周统一检查。Spring Boot BOM 管理的依赖不再重复锁定单独版本；
-框架、插件和测试工具更新通过独立 Pull Request 进入完整 `buildAll` 质量门禁。
+Spring Boot BOM 负责依赖版本对齐。各模块的 `gradle.lockfile` 固定本仓构建实际解析的编译、运行、测试和注解处理依赖，覆盖 Web 日志模块的独立消费者测试。锁文件仅用于本仓构建，不向下游增加强制约束。
+
+更新版本目录后，在仓库根执行 `./gradlew buildAll generatePomAll --write-locks`，审查锁文件差异并随升级一起提交。再执行 `./gradlew buildAll generatePomAll` 和 `python3 .github/scripts/verify-build.py`。CI 以严格模式校验锁文件。Dependabot 提交也需要经过同一流程。
+
+**令牌兼容性**：Web 安全模块只接收不超过 64 KiB 的三段式未压缩签名令牌。使用压缩令牌的外部签发方需先改成未压缩 JWS 并重新签发。内置签发格式保持不变。许可证沿用既有的受限头部规则。JJWT 0.13.0 仍受 [GHSA-j78m-9g88-c867](https://github.com/advisories/GHSA-j78m-9g88-c867) 标记，需跟踪上游修复。
 
 ## 发布
 

@@ -1,6 +1,5 @@
 package io.github.guanxiangkai.redis.plus.queue.impl;
 
-import cn.hutool.core.util.IdUtil;
 import io.github.guanxiangkai.redis.plus.core.async.DefaultRedisPlusAsyncExecutor;
 import io.github.guanxiangkai.redis.plus.core.async.RedisPlusAsyncExecutor;
 import io.github.guanxiangkai.redis.plus.core.observation.RedisPlusObservationType;
@@ -117,7 +116,7 @@ public class RedisStreamQueue<T> implements AckQueue<T> {
         this.queueName = queueName;
         this.streamKey = streamKeyPrefix + queueName;
         this.consumerGroup = consumerGroup;
-        this.consumerName = "consumer-" + IdUtil.fastSimpleUUID().substring(0, 8);
+        this.consumerName = "consumer-" + UUID.randomUUID().toString().substring(0, 8);
         this.messageType = messageType;
         this.redisTemplate = redisTemplate;
         this.scriptExecutor = scriptExecutor != null ? scriptExecutor : new DefaultRedisScriptExecutor(redisTemplate);

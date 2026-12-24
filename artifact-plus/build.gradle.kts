@@ -14,6 +14,10 @@ val junitJupiter = libs.junit.jupiter
 val junitLauncher = libs.junit.launcher
 
 subprojects {
+    pluginManager.withPlugin("java") {
+        apply(from = rootProject.file("../gradle/dependency-locking.gradle.kts"))
+    }
+
     group = "io.github.guanxiangkai"
     version = requireNotNull(moduleVersions.getProperty(name)) { "缺少模块版本: $name" }
     apply(plugin = "java-library")

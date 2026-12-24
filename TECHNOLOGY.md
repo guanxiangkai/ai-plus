@@ -9,7 +9,7 @@ Spring BOM 管理的传递依赖和安全公告仍由工作流定期更新检查
 | 组件 | 当前目录版本 | 核验与采用边界 |
 | --- | --- | --- |
 | Gradle | 9.9.4 | 官方 current 稳定版；分发 SHA-256 与 Wrapper 配置一致 |
-| Spring Boot / Cloud | 4.2.0 / 2026.0.0 | 当前稳定版，基于 Spring Framework 7.1；Cloud 2026.0.0 对应 Boot 4.2.x |
+| Spring Boot / Cloud | 4.2.1 / 2026.0.1 | 当前稳定版，基于 Spring Framework 7.1；Cloud 2026.0.1 对应 Boot 4.2.x |
 | ProGuard | 7.10.0 | 当前稳定版，构建工具通过独立 JVM 调用 |
 | Maven Plugin API / Core | 3.10.3 | Maven 官方稳定版本；不选择 Maven 4 RC |
 | SLF4J | 2.0.20 | JPA 模块只依赖标准 Logger/LoggerFactory 门面；需 CI 确认解析与测试 |

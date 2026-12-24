@@ -69,8 +69,15 @@ public class JwtTokenService implements TokenService {
 
     @Override
     public Optional<Map<String, Object>> parseToken(String token) {
+        // This service issues compact signed JWS only. Reject JWE before parsing.
+        if (token == null || token.length() > 64 * 1024) return Optional.empty();
+        int first = token.indexOf('.');
+        int second = token.indexOf('.', first + 1);
+        if (first <= 0 || second <= first + 1 || second == token.length() - 1
+                || token.indexOf('.', second + 1) >= 0) return Optional.empty();
         try {
             Claims claims = Jwts.parser()
+                    .zip().clear().and()
                     .verifyWith(secretKey)
                     .build()
                     .parseSignedClaims(token)

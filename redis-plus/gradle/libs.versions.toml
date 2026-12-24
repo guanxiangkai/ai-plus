@@ -6,7 +6,7 @@
 [versions]
 
 # ─────────────────────────── Spring 体系 ───────────────────────────
-spring-boot = "4.2.0"          # Spring Boot 4.2.0 稳定版；带入 Spring Framework 7.1、Spring Data Redis 2026.1 与 Jackson 3.2，需重点验证 Redis 自动配置与序列化兼容性
+spring-boot = "4.2.1"          # Spring Boot 4.2.1 稳定版；带入 Spring Framework 7.1、Spring Data Redis 2026.1 与 Jackson 3.2，需重点验证 Redis 自动配置与序列化兼容性
 
 # ─────────────────────────── 测试 ────────────────────────────────
 junit = "6.1.3"                # JUnit 6.1 当前稳定补丁
@@ -16,7 +16,6 @@ lombok-plugin = "9.8.3"         # Lombok Gradle 插件
 lombok = "1.18.48"             # Lombok 稳定版；统一编译、测试与 delombok，避免沿用插件默认处理器
 testcontainers = "2.0.5"       # Testcontainers Java：集成测试容器编排
 archunit = "1.5.1"             # ArchUnit 当前稳定版，支持 JUnit 6、JDK 25 与 Java 27 class 文件
-hutool = "5.8.48"              # Hutool Core：内部工具辅助，禁止进入公共 API
 redisson = "4.9.0"             # Redisson：正式分布式 Redis 原语后端；需验证锁、限流与 Spring Data Redis 2026 组合兼容性
 bucket4j = "8.23.0"            # Bucket4j：可选令牌桶限流后端，升级需 CI 验证 builder API
 errorprone = "2.54.0"          # Error Prone：编译期缺陷模式检查；升级可能新增诊断，配合 -Werror 会直接阻断编译
@@ -51,9 +50,6 @@ commons-pool2 = { group = "org.apache.commons", name = "commons-pool2" }
 caffeine = { group = "com.github.ben-manes.caffeine", name = "caffeine" }
 
 # ═══════════════════════════ 通用工具 ═══════════════════════════
-# 只引入 Hutool Core；禁止 hutool-all 进入公共 API，避免把大而全工具包传递给用户
-hutool-core = { group = "cn.hutool", name = "hutool-core", version.ref = "hutool" }
-
 # ═══════════════════════════ 可选成熟后端 ═══════════════════════════
 # Redisson 核心客户端；当前作为默认 LockBackend 与分布式 TOKEN_BUCKET 后端
 redisson = { group = "org.redisson", name = "redisson", version.ref = "redisson" }
@@ -160,9 +156,6 @@ idempotent-impl-support = ["aspectjweaver"]
 
 # queue 模块公开 API
 queue-public-api = ["spring-data-redis"]
-
-# queue 模块实现支撑
-queue-impl-support = ["hutool-core"]
 
 # governance 模块公开 API（指标 SPI + 健康检查）
 governance-public-api = ["micrometer-core", "spring-boot-health", "spring-data-redis"]
