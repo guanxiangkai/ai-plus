@@ -1,6 +1,5 @@
 package io.github.guanxiangkai.redis.plus.queue.impl;
 
-import cn.hutool.core.util.IdUtil;
 import io.github.guanxiangkai.redis.plus.core.async.DefaultRedisPlusAsyncExecutor;
 import io.github.guanxiangkai.redis.plus.core.async.RedisPlusAsyncExecutor;
 import io.github.guanxiangkai.redis.plus.core.observation.RedisPlusObservationType;
@@ -24,6 +23,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -105,7 +105,7 @@ public class RedisListQueue<T> implements SimpleQueue<T> {
                     Map.of("queue.name", queueName),
                     () -> {
                         String json = serializer.serialize(message);
-                        String msgId = IdUtil.fastSimpleUUID();
+                        String msgId = UUID.randomUUID().toString().replace("-", "");
                         redisTemplate.opsForList().leftPush(redisKey, msgId + ":" + json);
                         return msgId;
                     });

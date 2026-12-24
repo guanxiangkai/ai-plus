@@ -8,7 +8,4 @@ dependencies {
 
     // 队列公开类型与实现构造器会暴露 RedisTemplate 相关签名
     api(libs.bundles.queue.public.api)
-
-    // 内部 ID 生成工具
-    implementation(libs.bundles.queue.impl.support)
 }
