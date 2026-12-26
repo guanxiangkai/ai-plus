@@ -1,16 +1,11 @@
 package io.github.guanxiangkai.redis.plus.core.invoke;
 
-import com.github.benmanes.caffeine.cache.Caffeine;
-import com.github.benmanes.caffeine.cache.LoadingCache;
 import io.github.guanxiangkai.redis.plus.core.exception.RedisPlusException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.expression.MethodBasedEvaluationContext;
 import org.springframework.core.DefaultParameterNameDiscoverer;
 import org.springframework.expression.EvaluationContext;
-import org.springframework.expression.Expression;
-import org.springframework.expression.ExpressionParser;
-import org.springframework.expression.spel.standard.SpelExpressionParser;
 
 /**
  * 基于 {@link InvocationContext} 的 SpEL 求值支持工具。
@@ -22,12 +17,10 @@ public final class InvocationContextSpelSupport {
 
     private static final Logger log = LoggerFactory.getLogger(InvocationContextSpelSupport.class);
 
-    private static final ExpressionParser PARSER = new SpelExpressionParser();
     private static final DefaultParameterNameDiscoverer NAME_DISCOVERER = new DefaultParameterNameDiscoverer();
     // 只缓存语法树，各次调用的参数和求值上下文相互隔离。
-    private static final LoadingCache<String, Expression> EXPRESSION_CACHE = Caffeine.newBuilder()
-            .maximumSize(Integer.parseInt(System.getProperty("redis-plus.spel.cache.maximum-size", "256")))
-            .build(PARSER::parseExpression);
+    private static final SpelExpressionCache EXPRESSION_CACHE = new SpelExpressionCache(
+            Integer.parseInt(System.getProperty("redis-plus.spel.cache.maximum-size", "256")));
 
     private InvocationContextSpelSupport() {
     }
@@ -77,7 +70,6 @@ public final class InvocationContextSpelSupport {
     }
 
     static int cachedExpressionCount() {
-        EXPRESSION_CACHE.cleanUp();
-        return Math.toIntExact(EXPRESSION_CACHE.estimatedSize());
+        return EXPRESSION_CACHE.size();
     }
 }
