@@ -54,7 +54,7 @@ import java.util.stream.Collectors;
 public class HeaderAuthenticationFilter implements WebFilter {
 
     // 固定转发协议，避免业务模块的类型绑定和宽松解析设置改变身份声明。
-    private static final ObjectReader CLAIMS_READER = JsonMapper.builder().build()
+    private static final ObjectReader CLAIMS_READER = JsonMapper.shared()
             .readerForMapOf(Object.class)
             .with(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);

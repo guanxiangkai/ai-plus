@@ -4,7 +4,6 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import cn.hutool.json.JSONUtil;
 import io.github.guanxiangkai.web.plus.core.util.UserClaimsCodec;
 import io.github.guanxiangkai.web.plus.core.constants.AuthConstants;
 import io.github.guanxiangkai.web.plus.core.context.CurrentUser;
@@ -23,6 +22,7 @@ import reactor.core.publisher.Mono;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -161,10 +161,9 @@ class HeaderAuthenticationFilterTest {
     void shouldDecodeBase64UrlClaimsAndPreserveChineseNickname() {
         TrustedForwardProperties properties = trustedForwardProperties();
         HeaderAuthenticationFilter filter = new HeaderAuthenticationFilter(properties);
-        String claimsJson = JSONUtil.toJsonStr(Map.of(
-                "nickname", "管理员",
-                "superAdmin", false
-        ));
+        String claimsJson = """
+                {"nickname":"管理员","superAdmin":false}
+                """;
         String encodedClaims = Base64.getUrlEncoder().withoutPadding()
                 .encodeToString(claimsJson.getBytes(StandardCharsets.UTF_8));
         MockServerWebExchange exchange = MockServerWebExchange.from(
@@ -206,6 +205,16 @@ class HeaderAuthenticationFilterTest {
                 .containsEntry("tenantId", "header-tenant").doesNotContainKey("deviceType");
         assertThat(forwarded(UserClaimsCodec.encode(json), null)).isEqualTo(plain);
         assertThat(forwarded(UserClaimsCodec.encode(json), "base64url")).isEqualTo(plain);
+    }
+
+    @Test
+    void nestedClaimsUseJavaCollectionsAndDoNotGrantPermissions() {
+        var user = forwarded(UserClaimsCodec.encode("""
+                {"permissions":["read","write"],"extra":{"tags":["a","b"]}}
+                """), "base64url");
+        assertThat(user.claims().get("permissions")).isEqualTo(List.of("read", "write"));
+        assertThat(user.claims().get("extra")).isEqualTo(Map.of("tags", List.of("a", "b")));
+        assertThat(user.permissions()).isEmpty();
     }
 
     @Test

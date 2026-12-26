@@ -2,7 +2,6 @@ dependencies {
     api(projects.webPlusCore)
     api(libs.bundles.security.api)
     implementation(projects.webPlusError)
-    implementation(libs.hutool.json)
     implementation(libs.jackson.databind)
     implementation(libs.spring.aop)
     implementation(libs.aspectjweaver)

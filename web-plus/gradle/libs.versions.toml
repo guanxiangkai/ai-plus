@@ -121,7 +121,6 @@ jjwt-gson = { group = "io.jsonwebtoken", name = "jjwt-gson", version.ref = "jjwt
 jakarta-annotation-api = { group = "jakarta.annotation", name = "jakarta.annotation-api" }
 slf4j-api = { group = "org.slf4j", name = "slf4j-api" }
 hutool-core = { group = "cn.hutool", name = "hutool-core", version.ref = "hutool" }
-hutool-json = { group = "cn.hutool", name = "hutool-json", version.ref = "hutool" }
 hutool-crypto = { group = "cn.hutool", name = "hutool-crypto", version.ref = "hutool" }
 bouncycastle-bcprov-jdk18on = { group = "org.bouncycastle", name = "bcprov-jdk18on", version.ref = "bouncycastle" }
 # Jackson 3 由 Spring Boot BOM 托管版本，供序列化和 starter 内部配置使用
