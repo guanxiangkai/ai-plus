@@ -43,3 +43,19 @@ python3 -B benchmarks/cache/summarize.py results.csv --threads 64 --forks 3 \
 - 每次调用都检查返回结果，失败、超时或不完整数据会终止测试或拒绝汇总。每项指标取各轮中位数，不混合各轮分位数。相对变化以基线为分母，基线为零时留空。
 - peak_kib 为进程从启动到采样结束的 Linux VmHWM，包含预热、JVM、线程和测试工具。live_bytes 为采样结束后请求 GC 并保留测试对象时的整个 JVM 已用堆。两项需分别比较。GC 次数和耗时按计时窗口取差值，不含结束时主动请求的 GC。
 - dict-wave 的 loads_per_wave 由加载总数除以波次数得到。其他场景的 loads 只统计采样期的字典加载，分析命中情况时应同时看操作数。进程内替身没有复现实际数据库或 Redis 的服务时间分布。
+
+## 单独比较容量
+
+用 `--extra-capacity 8192` 让三个 wide 场景分别增加一组候选进程。原有 A、B 两组保持默认值。第三组只给 B 设置 `redis-plus.spel.cache.maximum-size`、`redis-plus.script.cache.maximum-size` 和 `jpa-plus.dict.cache.maximum-size` 三个 JVM 系统属性，轮换运行顺序。在运行前确认候选实现支持这些属性。原始 CSV 的 revision 列将该组标记为 `提交号@8192`。
+
+```sh
+set -eu
+set -- --threads 64 --forks 3 --extra-capacity 8192 \
+  --cases dict-hot dict-wave dict-wide lua-hot lua-wide spel-hot spel-wide
+python3 -B "$OUT/run.py" "$@" > capacity.csv
+python3 -B benchmarks/cache/summarize.py capacity.csv --base "$BASE_REV" --head "$HEAD_REV" \
+  "$@" > capacity-summary.csv
+python3 -B benchmarks/cache/test_summary.py
+```
+
+汇总文件中 base_revision 和 head_revision 分别标识对照两侧。先看默认值下的实现差异，再看同一候选在不同容量下的差异。每千次调用的加载数与每波完成时间分别记录为 loads_per_1000_ops 和 ms_per_wave。提高条目上限通常会增加保留对象，需结合活跃键数量、对象大小、峰值 RSS、GC 后堆和回源成本选择容量。

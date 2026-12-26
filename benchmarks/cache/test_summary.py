@@ -3,7 +3,7 @@ import io
 import unittest
 from contextlib import redirect_stdout
 
-from run import HEADER
+from run import HEADER, profiles
 from summarize import summarize
 
 
@@ -17,6 +17,16 @@ class SummaryTest(unittest.TestCase):
         with redirect_stdout(out):
             summarize(csv.DictReader([HEADER, *rows]), "old", "new", forks, [64], ["dict-wave"])
         return {r["metric"]: r for r in csv.DictReader(io.StringIO(out.getvalue()))}
+
+    def test_capacity_is_a_separate_candidate_profile(self):
+        self.assertEqual(profiles(1, 0, "spel-hot", 8192), [("A", None), ("B", None)])
+        self.assertEqual(profiles(2, 0, "spel-wide", None), [("B", None), ("A", None)])
+        positions = []
+        for fork in range(1, 4):
+            group = profiles(fork, 0, "spel-wide", 8192)
+            self.assertCountEqual(group, [("A", None), ("B", None), ("B", 8192)])
+            positions.append(group.index(("B", 8192)))
+        self.assertEqual(sorted(positions), [0, 1, 2])
 
     def test_wave_units_and_order(self):
         result = self.collect(self.b, self.a)

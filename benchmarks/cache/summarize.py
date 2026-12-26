@@ -9,16 +9,25 @@ import sys
 from run import CASES, HEADER
 
 
+COLUMNS = ["case", "threads", "metric", "base", "head", "change_percent",
+           "base_min", "base_max", "head_min", "head_max"]
+
+
 def summarize(rows, base, head, forks, threads, cases):
     if base == head or forks < 1:
         raise ValueError("expected two distinct revisions and positive forks")
+    if rows.fieldnames != HEADER.split(","):
+        raise ValueError("invalid header")
+    csv.writer(sys.stdout).writerows([COLUMNS,
+                                     *compare(rows, base, head, forks, threads, cases)])
+
+
+def compare(rows, base, head, forks, threads, cases):
     expected = {(case, t, rev, i) for case in cases for t in threads
                 for rev in (base, head) for i in range(1, forks + 1)}
     metrics = ("ops_s", "p50_ns", "p95_ns", "p99_ns", "peak_kib", "live_bytes",
                "loads", "gc_count", "gc_ms")
     grouped = defaultdict(list)
-    if rows.fieldnames != HEADER.split(","):
-        raise ValueError("invalid header")
     for line in rows:
         case, t, rev = line["case"], int(line["threads"]), line["revision"]
         key = (case, t, rev, int(line["fork"]))
@@ -46,17 +55,16 @@ def summarize(rows, base, head, forks, threads, cases):
         grouped[case, t, rev].append(data)
     if expected:
         raise ValueError(f"{len(expected)} missing observations")
-    output = csv.writer(sys.stdout)
-    output.writerow(["case", "threads", "metric", "base", "head", "change_percent",
-                     "base_min", "base_max", "head_min", "head_max"])
+    results = []
     for case in cases:
         for t in threads:
             for metric in grouped[case, t, base][0]:
                 x, y = ([row[metric] for row in grouped[case, t, rev]] for rev in (base, head))
                 a, b = median(x), median(y)
                 label = "loads_per_wave" if metric == "loads" and case == "dict-wave" else metric
-                output.writerow([case, t, label, a, b, round(100 * (b / a - 1), 2) if a else "",
+                results.append([case, t, label, a, b, round(100 * (b / a - 1), 2) if a else "",
                                  min(x), max(x), min(y), max(y)])
+    return results
 
 
 if __name__ == "__main__":
@@ -67,5 +75,23 @@ if __name__ == "__main__":
     cli.add_argument("--forks", type=int, default=3)
     cli.add_argument("--threads", type=int, nargs="+", default=[1, 64])
     cli.add_argument("--cases", choices=CASES, nargs="+", default=CASES)
+    cli.add_argument("--extra-capacity", type=int)
     args = cli.parse_args()
-    summarize(csv.DictReader(args.results), args.base, args.head, args.forks, args.threads, args.cases)
+    data = csv.DictReader(args.results)
+    if args.extra_capacity is None:
+        summarize(data, args.base, args.head, args.forks, args.threads, args.cases)
+    else:
+        if data.fieldnames != HEADER.split(",") or args.base == args.head or args.forks < 1:
+            raise ValueError("invalid data or comparison")
+        rev = f"{args.head}@{args.extra_capacity}"
+        wide = [case for case in args.cases if case.endswith("-wide")]
+        rows = list(data)
+        baseline = [r for r in rows if r["revision"] != rev]
+        tuned = [r for r in rows if r["revision"] == rev or
+                 (r["revision"] == args.head and r["case"] in wide)]
+        first = compare(baseline, args.base, args.head, args.forks, args.threads, args.cases)
+        second = compare(tuned, args.head, rev, args.forks, args.threads, wide)
+        writer = csv.writer(sys.stdout)
+        writer.writerow(["base_revision", "head_revision", *COLUMNS])
+        writer.writerows([args.base, args.head, *r] for r in first)
+        writer.writerows([args.head, rev, *r] for r in second)
