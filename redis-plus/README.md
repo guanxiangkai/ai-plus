@@ -245,7 +245,8 @@ redis-plus:
   `redis-plus.ratelimit.token-bucket-refill-rate`
 - **锁后端**：`RedisLockFactory` 负责编排，默认后端为 `RedissonLockBackend`；可通过 `LockBackend` 扩展。
   `@RedisLock`、`@RedisReadLock`、`@RedisWriteLock` 未指定 `waitTime` 时使用 `redis-plus.lock.default-wait`。
-- **核心访问契约**：常规 Redis 命令使用 `RedisBackend`，Lua 使用 `RedisScriptExecutor`，Key 使用 `KeyNamingStrategy`。Lua 脚本按源码与返回类型缓存，SpEL 只缓存解析结果，两者分别使用容量为 256 的 Spring ConcurrentLruCache。
+- **核心访问契约**：常规 Redis 命令使用 `RedisBackend`，Lua 使用 `RedisScriptExecutor`，Key 使用 `KeyNamingStrategy`。Lua 脚本按源码与返回类型缓存，SpEL 只缓存解析结果，两者分别使用 Caffeine，默认各缓存 256 项。按同时活跃的脚本和表达式数量调整 JVM 系统属性 `redis-plus.script.cache.maximum-size` 与 `redis-plus.spel.cache.maximum-size`，前者在创建执行器时读取，后者在支持类初始化时读取。配置须为非负整数。容量按条目计数，建议将动态值作为参数传递，避免拼接到脚本或表达式中。
+- **SpEL 缓存满载时**，未命中的表达式先由 Spring 解析求值。最多 256 个整数记录近期未命中的哈希值，重复出现的表达式再尝试写入 Caffeine。哈希碰撞可能提前写入或延后写入，缓存查找仍按完整表达式匹配。容量设为零时每次直接解析。
 - **编译校验**：Java 编译任务启用 Error Prone、`-Werror` 与 NullAway `ERROR`。
 - **默认序列化**：`JacksonValueSerializer` 使用显式 `{ "@type", "payload" }` envelope；目标类型为 `Object` 时校验 envelope 类型白名单。
 - **Spring Cache**：缓存 starter 注册 `RedisPlusCacheManager`，标准 `@Cacheable` 可复用三级缓存能力。

@@ -24,7 +24,7 @@ class CachedDictProviderTest {
     void expiryIsMeasuredFromWriteAndReadsDoNotExtendIt() {
         var clock = new AtomicLong();
         var calls = new AtomicInteger();
-        var provider = new CachedDictProvider(code -> items(code, calls.incrementAndGet()), 2, clock::get);
+        var provider = new CachedDictProvider(code -> items(code, calls.incrementAndGet()), 2, 1024, clock::get);
         assertEquals("v1", provider.getLabel("a", 1).orElseThrow());
         clock.set(TimeUnit.SECONDS.toNanos(1));
         assertEquals("v1", provider.getLabels("a", Set.of("1")).get("1"));
@@ -37,6 +37,11 @@ class CachedDictProviderTest {
         provider.onApplicationEvent(DictCacheEvictEvent.evictAll(this));
         assertEquals(items("b", 5), provider.getItems("b"));
         assertEquals(items("a", 6), provider.getItems("a"));
+    }
+
+    @Test
+    void negativeCapacityIsRejected() {
+        assertThrows(IllegalArgumentException.class, () -> new CachedDictProvider(code -> List.of(), 300, -1));
     }
 
     @Test

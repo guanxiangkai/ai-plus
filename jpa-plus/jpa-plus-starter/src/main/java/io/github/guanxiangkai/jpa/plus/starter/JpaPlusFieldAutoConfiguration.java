@@ -121,8 +121,9 @@ public class JpaPlusFieldAutoConfiguration {
     @ConditionalOnProperty(prefix = "jpa-plus.dict.cache", name = "enabled", havingValue = "true", matchIfMissing = true)
     CachedDictProvider cachedDictProvider(
             DictProvider dictProvider,
-            @Value("${jpa-plus.dict.cache.ttl-seconds:300}") long ttlSeconds) {
-        return new CachedDictProvider(dictProvider, ttlSeconds);
+            @Value("${jpa-plus.dict.cache.ttl-seconds:300}") long ttlSeconds,
+            @Value("${jpa-plus.dict.cache.maximum-size:1024}") int maximumSize) {
+        return new CachedDictProvider(dictProvider, ttlSeconds, maximumSize);
     }
 
     @Bean

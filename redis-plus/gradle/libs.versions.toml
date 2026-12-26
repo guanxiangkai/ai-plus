@@ -124,8 +124,8 @@ testing = ["spring-boot-starter-test", "junit-jupiter", "junit-platform-launcher
 # core 模块公开 API（DefaultRedisScriptExecutor 等公开签名 + RedisPlusEvent 继承 ApplicationEvent）
 core-public-api = ["spring-data-redis", "spring-context"]
 
-# core 模块实现支撑（InvocationContextSpelSupport 的 Spring SpEL 依赖；spring-context 已在 public-api 中）
-core-impl-support = ["spring-core", "spring-expression", "aspectjweaver"]
+# core 模块实现支撑。Caffeine 用于 SpEL 语法树和脚本的有界缓存，版本由 Spring Boot BOM 管理。
+core-impl-support = ["spring-core", "spring-expression", "aspectjweaver", "caffeine"]
 
 # lock 模块实现支撑（切面实现）
 lock-impl-support = ["aspectjweaver"]

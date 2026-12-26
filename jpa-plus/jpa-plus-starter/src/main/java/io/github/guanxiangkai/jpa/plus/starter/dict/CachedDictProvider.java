@@ -38,11 +38,12 @@ import java.util.concurrent.TimeUnit;
  *     cache:
  *       enabled: true          # 默认 true（存在 DictProvider 时自动启用）
  *       ttl-seconds: 300       # 缓存有效期，默认 300 秒
+ *       maximum-size: 1024     # 每个提供者可保留的字典编码数
  * }</pre>
  *
  * <h3>设计说明</h3>
  * <ul>
- *   <li>使用 Caffeine 限制容量为 1024 个字典编码，非正 TTL 时不缓存</li>
+ *   <li>使用 Caffeine 限制容量，非正 TTL 或零容量时不缓存</li>
  *   <li>到期后下次访问才刷新（Lazy-Refresh），避免后台线程复杂性</li>
  *   <li>通过 Spring 事件实现主动失效，不引入 Redis 等外部依赖</li>
  *   <li>多节点场景：消费 MQ 消息后在本地 {@code publishEvent} 即可实现集群失效</li>
@@ -58,14 +59,23 @@ public class CachedDictProvider implements DictProvider, ApplicationListener<Dic
     private final boolean enabled;
 
     public CachedDictProvider(DictProvider delegate, long ttlSeconds) {
-        this(delegate, ttlSeconds, Ticker.systemTicker());
+        this(delegate, ttlSeconds, Integer.parseInt(System.getProperty("jpa-plus.dict.cache.maximum-size", "1024")));
     }
 
-    CachedDictProvider(DictProvider delegate, long ttlSeconds, Ticker ticker) {
+    /**
+     * 按提供者设置缓存容量，零表示直接访问数据源。容量按字典编码计数。
+     *
+     * @throws IllegalArgumentException 容量为负数时抛出
+     */
+    public CachedDictProvider(DictProvider delegate, long ttlSeconds, int maximumSize) {
+        this(delegate, ttlSeconds, maximumSize, Ticker.systemTicker());
+    }
+
+    CachedDictProvider(DictProvider delegate, long ttlSeconds, int maximumSize, Ticker ticker) {
         this.delegate = delegate;
-        this.enabled = ttlSeconds > 0;
+        this.enabled = ttlSeconds > 0 && maximumSize > 0;
         this.cache = Caffeine.newBuilder()
-                .maximumSize(1024)
+                .maximumSize(maximumSize)
                 .ticker(ticker)
                 .expireAfterWrite(Math.max(0L, ttlSeconds), TimeUnit.SECONDS)
                 .buildAsync();
