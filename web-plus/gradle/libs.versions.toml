@@ -152,7 +152,7 @@ protection-api = ["spring-boot-starter-webflux", "spring-boot-starter-data-redis
 error-compileOnly = ["spring-boot-autoconfigure", "spring-context", "spring-web"]
 
 # security 自动配置编译期依赖：安全注解、过滤器、AOP 和 Reactor 上下文
-auth-compileOnly = ["spring-boot-autoconfigure", "spring-context", "spring-web", "spring-security-core", "spring-security-web", "spring-security-config", "jackson-databind", "micrometer-context-propagation", "spring-aop", "aspectjweaver", "reactor-core", "jakarta-annotation-api"]
+auth-compileOnly = ["spring-boot-autoconfigure", "spring-context", "spring-web", "spring-security-core", "spring-security-web", "spring-security-config", "micrometer-context-propagation", "spring-aop", "aspectjweaver", "reactor-core", "jakarta-annotation-api"]
 
 # log 模块运行时依赖：自动配置创建的日志切面直接引用 AOP 与 AspectJ 类型，必须发布给消费方。
 log-runtime = ["spring-aop", "aspectjweaver"]

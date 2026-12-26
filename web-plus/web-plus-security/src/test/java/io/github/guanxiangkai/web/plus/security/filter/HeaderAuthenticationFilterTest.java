@@ -1,6 +1,11 @@
 package io.github.guanxiangkai.web.plus.security.filter;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import cn.hutool.json.JSONUtil;
+import io.github.guanxiangkai.web.plus.core.util.UserClaimsCodec;
 import io.github.guanxiangkai.web.plus.core.constants.AuthConstants;
 import io.github.guanxiangkai.web.plus.core.context.CurrentUser;
 import io.github.guanxiangkai.web.plus.core.context.CurrentUserHolder;
@@ -9,6 +14,7 @@ import io.github.guanxiangkai.web.plus.security.authorization.AuthorizationScope
 import io.github.guanxiangkai.web.plus.security.context.UserContext;
 import io.github.guanxiangkai.web.plus.security.context.UserContextThreadLocalAccessor;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
@@ -184,6 +190,82 @@ class HeaderAuthenticationFilterTest {
         assertThat(userContextRef.get().claims().get("nickname")).isEqualTo("管理员");
         assertThat(currentUserRef.get()).isNotNull();
         assertThat(currentUserRef.get().nickname()).isEqualTo("管理员");
+    }
+
+    @Test
+    void acceptsPlainAndEncodedClaimsWithoutChangingHeaderIdentity() {
+        String json = """
+                {"nickname":"管理员","superAdmin":"true","userId":"other","deptId":42,"deviceType":null}
+                """;
+        UserContext plain = forwarded(json, null);
+        assertThat(plain.userId()).isEqualTo("header-user");
+        assertThat(plain.tenantId()).isEqualTo("header-tenant");
+        assertThat(plain.deptId()).isEqualTo("42");
+        assertThat(plain.superAdmin()).isTrue();
+        assertThat(plain.claims()).containsEntry("nickname", "管理员")
+                .containsEntry("tenantId", "header-tenant").doesNotContainKey("deviceType");
+        assertThat(forwarded(UserClaimsCodec.encode(json), null)).isEqualTo(plain);
+        assertThat(forwarded(UserClaimsCodec.encode(json), "base64url")).isEqualTo(plain);
+    }
+
+    @Test
+    void ignoresMalformedOptionalClaimsWithoutLoggingTheirContents() {
+        Logger logger = (Logger) LoggerFactory.getLogger(HeaderAuthenticationFilter.class);
+        ListAppender<ILoggingEvent> events = new ListAppender<>();
+        events.start();
+        Level previous = logger.getLevel();
+        logger.setLevel(Level.DEBUG);
+        logger.addAppender(events);
+        try {
+            var properties = trustedForwardProperties();
+            var rejected = MockServerWebExchange.from(MockServerHttpRequest.get("/private-marker")
+                    .header(properties.getHeaderName(), "private-marker")
+                    .header(AuthConstants.HeaderConstants.USER_ID, "header-user")
+                    .build());
+            new HeaderAuthenticationFilter(properties).filter(rejected,
+                    ignored -> Mono.error(new AssertionError("untrusted request"))).block();
+            assertThat(rejected.getResponse().getStatusCode()).isEqualTo(org.springframework.http.HttpStatus.UNAUTHORIZED);
+            for (String json : new String[]{
+                    "not-json-private-marker", "null", "[]", "42",
+                    "{\"superAdmin\":true,\"nickname\":private-marker}",
+                    "{\"superAdmin\":true} {}",
+                    "{\"superAdmin\":false,\"superAdmin\":true}"}) {
+                UserContext user = forwarded(json, null);
+                assertThat(user.userId()).isEqualTo("header-user");
+                assertThat(user.tenantId()).isEqualTo("header-tenant");
+                assertThat(user.superAdmin()).isFalse();
+                assertThat(user.claims()).containsOnlyKeys("tenantId");
+            }
+            assertThat(forwarded("private-marker!", "base64url").superAdmin()).isFalse();
+            assertThat(events.list).isNotEmpty().allSatisfy(event -> {
+                assertThat(event.getFormattedMessage()).doesNotContain(
+                        "private-marker", "header-user", "header-tenant", "test-trusted-token");
+                assertThat(event.getThrowableProxy()).isNull();
+            });
+        } finally {
+            logger.setLevel(previous);
+            logger.detachAppender(events);
+            events.stop();
+        }
+    }
+
+    private UserContext forwarded(String claims, String encoding) {
+        TrustedForwardProperties properties = trustedForwardProperties();
+        var request = MockServerHttpRequest.get("/profile")
+                .header(properties.getHeaderName(), properties.getToken())
+                .header(AuthConstants.HeaderConstants.USER_ID, "header-user")
+                .header(AuthConstants.HeaderConstants.TENANT_ID, "header-tenant")
+                .header(AuthConstants.HeaderConstants.USER_CLAIMS, claims);
+        if (encoding != null) {
+            request.header(AuthConstants.HeaderConstants.USER_CLAIMS_ENCODING, encoding);
+        }
+        AtomicReference<UserContext> result = new AtomicReference<>();
+        new HeaderAuthenticationFilter(properties).filter(MockServerWebExchange.from(request.build()),
+                exchange -> Mono.deferContextual(ctx -> {
+                    result.set(ctx.get(UserContextThreadLocalAccessor.KEY));
+                    return Mono.empty();
+                })).block();
+        return result.get();
     }
 
     private TrustedForwardProperties trustedForwardProperties() {
