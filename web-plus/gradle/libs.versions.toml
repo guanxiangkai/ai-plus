@@ -28,7 +28,7 @@ bouncycastle = "1.87"          # BC 稳定版；SM4-CBC provider 接口需通过
 powerjob = "5.1.7"             # PowerJob Worker SDK，供 web-plus-job 公共处理器使用
 
 # ─────────────────────────── Kafka 压缩 ───────────────────────────
-kafka-lz4 = "1.11.4"
+kafka-lz4 = "1.16.0"
 kafka-snappy = "1.1.10.12"
 
 # ─────────────────────────── 测试 ────────────────────────────────
