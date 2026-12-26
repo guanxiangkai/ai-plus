@@ -32,7 +32,7 @@ import java.util.regex.Pattern;
  * <ul>
  *   <li>默认使用 {@link EncryptAlgorithm#AES_CBC}（确定性 CBC，IV 由 key 哈希派生），
  *       适合数据库字段加密（可按密文查询）</li>
- *   <li>国密 SM4 需引入 {@code cn.hutool:hutool-crypto}，
+ *   <li>国密 SM4 需引入 {@code org.bouncycastle:bcprov-jdk18on}，
  *       通过 {@link EncryptionAlgorithm} 接口自定义枚举实现</li>
  * </ul>
  *
@@ -223,9 +223,8 @@ public class EncryptFieldHandler implements BatchCapableFieldHandler {
     private String doEncrypt(String plainText, EncryptionAlgorithm algo, String encryptKey) throws Exception {
         byte[] keyBytes = deriveKey(encryptKey, algo.keySize());
 
-        // P0-13: Route to hutool engine via HutoolBacked interface (no unsafe cast to HutoolEncryptAlgorithm).
-        if (algo instanceof HutoolBacked hutool) {
-            return hutool.encryptBase64(plainText, keyBytes);
+        if (algo instanceof HutoolBacked codec) {
+            return codec.encryptBase64(plainText, keyBytes);
         }
 
         // JCE 内置路径（AES/ECB、AES/CBC 等标准算法）
@@ -243,9 +242,8 @@ public class EncryptFieldHandler implements BatchCapableFieldHandler {
     private String doDecrypt(String encryptedText, EncryptionAlgorithm algo, String decryptKey) throws Exception {
         byte[] keyBytes = deriveKey(decryptKey, algo.keySize());
 
-        // P0-13: Route to hutool engine via HutoolBacked interface (no unsafe cast).
-        if (algo instanceof HutoolBacked hutool) {
-            return hutool.decryptStr(encryptedText, keyBytes);
+        if (algo instanceof HutoolBacked codec) {
+            return codec.decryptStr(encryptedText, keyBytes);
         }
 
         // JCE 内置路径

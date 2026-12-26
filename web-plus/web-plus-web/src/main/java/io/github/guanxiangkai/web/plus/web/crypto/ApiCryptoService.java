@@ -1,18 +1,16 @@
 package io.github.guanxiangkai.web.plus.web.crypto;
 
-import cn.hutool.core.util.HexUtil;
-import cn.hutool.crypto.Mode;
-import cn.hutool.crypto.Padding;
-import cn.hutool.crypto.SmUtil;
-import cn.hutool.crypto.symmetric.SM4;
 import io.github.guanxiangkai.web.plus.web.properties.ApiCryptoProperties;
+import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.springframework.util.StringUtils;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import javax.crypto.Cipher;
+import javax.crypto.Mac;
 import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.PBEKeySpec;
 import javax.crypto.spec.SecretKeySpec;
@@ -21,7 +19,9 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.util.Arrays;
 import java.util.Base64;
+import java.util.HexFormat;
 import java.util.Optional;
 
 /**
@@ -48,6 +48,12 @@ public class ApiCryptoService {
     );
     private static final String SM4_TAG_CONTEXT = "WebPlus-SM4-CBC-SM3-V2";
     private static final int AES_GCM_TAG_BITS = 128;
+
+    private static final HexFormat HEX = HexFormat.of();
+
+    private static final class SmProvider {
+        static final java.security.Provider INSTANCE = new BouncyCastleProvider();
+    }
 
     private final ApiCryptoProperties properties;
     private final ObjectMapper objectMapper;
@@ -213,8 +219,8 @@ public class ApiCryptoService {
         byte[] salt = randomBytes(16);
         String ivValue = encodeBase64Url(iv);
         String saltValue = encodeBase64Url(salt);
-        String ciphertextHex = HexUtil.encodeHexStr(createSm4(secret, salt, iv).encrypt(json.getBytes(StandardCharsets.UTF_8)));
-        String tagHex = calculateSm3Tag(ciphertextHex, deriveSm3MacKey(secret, salt), keyId, ivValue, saltValue);
+        byte[] ciphertext = cryptSm4(Cipher.ENCRYPT_MODE, secret, salt, iv, json.getBytes(StandardCharsets.UTF_8));
+        byte[] tag = calculateSm3Tag(ciphertext, secret, salt, keyId, ivValue, saltValue);
         return new ApiCryptoEnvelope(
                 true,
                 VERSION,
@@ -222,8 +228,8 @@ public class ApiCryptoService {
                 keyId,
                 ivValue,
                 saltValue,
-                encodeBase64Url(HexUtil.decodeHex(ciphertextHex)),
-                encodeBase64Url(HexUtil.decodeHex(tagHex))
+                encodeBase64Url(ciphertext),
+                encodeBase64Url(tag)
         );
     }
 
@@ -233,30 +239,29 @@ public class ApiCryptoService {
         }
         try {
             byte[] salt = decodeBase64Url(envelope.salt());
-            String ciphertextHex = HexUtil.encodeHexStr(decodeBase64Url(envelope.data()));
-            String expectedTagHex = calculateSm3Tag(
-                    ciphertextHex,
-                    deriveSm3MacKey(secret, salt),
-                    envelope.keyId(),
-                    envelope.iv(),
-                    envelope.salt()
-            );
-            byte[] expectedTag = HexUtil.decodeHex(expectedTagHex);
+            byte[] ciphertext = decodeBase64Url(envelope.data());
+            byte[] expectedTag = calculateSm3Tag(ciphertext, secret, salt,
+                    envelope.keyId(), envelope.iv(), envelope.salt());
             byte[] actualTag = decodeBase64Url(envelope.tag());
             if (!MessageDigest.isEqual(expectedTag, actualTag)) {
                 throw new ApiCryptoException("SM4 接口加密信封完整性校验失败");
             }
-            byte[] plaintext = createSm4(secret, salt, decodeBase64Url(envelope.iv()))
-                    .decrypt(HexUtil.decodeHex(ciphertextHex));
+            byte[] plaintext = cryptSm4(Cipher.DECRYPT_MODE, secret, salt, decodeBase64Url(envelope.iv()), ciphertext);
             return new String(plaintext, StandardCharsets.UTF_8);
         } catch (IllegalArgumentException e) {
             throw new ApiCryptoException("SM4 接口解密失败", e);
         }
     }
 
-    private SM4 createSm4(String secret, byte[] salt, byte[] iv) {
-        byte[] key = HexUtil.decodeHex(deriveSm4Key(secret, salt));
-        return new SM4(Mode.CBC, Padding.PKCS5Padding, key, iv);
+    private static byte[] cryptSm4(int mode, String secret, byte[] salt, byte[] iv, byte[] input) {
+        try {
+            byte[] key = Arrays.copyOf(deriveSm3(SM4_KDF_DOMAIN, secret, salt), 16);
+            Cipher cipher = Cipher.getInstance("SM4/CBC/PKCS5Padding", SmProvider.INSTANCE);
+            cipher.init(mode, new SecretKeySpec(key, "SM4"), new IvParameterSpec(iv));
+            return cipher.doFinal(input);
+        } catch (GeneralSecurityException e) {
+            throw new ApiCryptoException("SM4 接口加解密失败", e);
+        }
     }
 
     private SecretKeySpec deriveAesKey(String secret, byte[] salt) throws GeneralSecurityException {
@@ -272,17 +277,21 @@ public class ApiCryptoService {
         return new SecretKeySpec(key, "AES");
     }
 
-    private String deriveSm4Key(String secret, byte[] salt) {
-        return SmUtil.sm3(String.join("\n", SM4_KDF_DOMAIN, secret, HexUtil.encodeHexStr(salt))).substring(0, 32);
+    private static byte[] deriveSm3(String domain, String secret, byte[] salt) throws GeneralSecurityException {
+        String input = String.join("\n", domain, secret, HEX.formatHex(salt));
+        return MessageDigest.getInstance("SM3", SmProvider.INSTANCE).digest(input.getBytes(StandardCharsets.UTF_8));
     }
 
-    private String deriveSm3MacKey(String secret, byte[] salt) {
-        return SmUtil.sm3(String.join("\n", SM3_MAC_KDF_DOMAIN, secret, HexUtil.encodeHexStr(salt)));
-    }
-
-    private String calculateSm3Tag(String ciphertextHex, String macKeyHex, String keyId, String iv, String salt) {
-        String signText = String.join("\n", SM4_TAG_CONTEXT, keyId, iv, salt, ciphertextHex);
-        return SmUtil.hmacSm3(HexUtil.decodeHex(macKeyHex)).digestHex(signText, StandardCharsets.UTF_8);
+    private static byte[] calculateSm3Tag(byte[] ciphertext, String secret, byte[] salt,
+                                          String keyId, String iv, String saltValue) {
+        try {
+            Mac mac = Mac.getInstance("HmacSM3", SmProvider.INSTANCE);
+            mac.init(new SecretKeySpec(deriveSm3(SM3_MAC_KDF_DOMAIN, secret, salt), "HmacSM3"));
+            String input = String.join("\n", SM4_TAG_CONTEXT, keyId, iv, saltValue, HEX.formatHex(ciphertext));
+            return mac.doFinal(input.getBytes(StandardCharsets.UTF_8));
+        } catch (GeneralSecurityException e) {
+            throw new ApiCryptoException("SM3 接口完整性校验失败", e);
+        }
     }
 
     private byte[] randomBytes(int length) {

@@ -10,7 +10,8 @@ spring-boot = "4.2.1"          # Spring Boot 4.2.1 稳定版；带入 Spring Fra
 houbb-sensitive-word = "0.29.5" # houbb sensitive-word 高级 DFA 敏感词引擎（可选集成）
 
 # ─────────────────────────── 工具库 ──────────────────────────────
-hutool = "5.8.48"              # hutool-crypto：国密 SM4、AES-CBC；hutool-core：通用工具
+# jpa-plus-field 可选 SM4 字段加密。升级 Bouncy Castle 时须用既有密文验证填充和读取兼容性。
+bouncycastle = "1.87"
 slf4j = "2.0.20"               # SLF4J API：库模块只绑定门面，不绑定实现
 
 # ─────────────────────────── SQL 调试 ────────────────────────────
@@ -114,11 +115,9 @@ junit-platform-launcher = { group = "org.junit.platform", name = "junit-platform
 houbb-sensitive-word = { group = "com.github.houbb", name = "sensitive-word", version.ref = "houbb-sensitive-word" }
 
 # ═══════════════════════════ 工具库（可选集成） ═══════════════════════════
-# hutool-crypto —— 国密 SM4 / AES-CBC 修正（HutoolEncryptAlgorithm 依赖此库）
-# compileOnly：用户按需在自己的项目中引入，不引入则只能使用 JCE 内置算法（AES/AES_CBC）
-hutool-crypto = { group = "cn.hutool", name = "hutool-crypto", version.ref = "hutool" }
-# hutool-core —— 通用工具（IdUtil/DesensitizedUtil/ReflectUtil 等），供用户在业务层扩展使用
-hutool-core = { group = "cn.hutool", name = "hutool-core", version.ref = "hutool" }
+# jpa-plus-field 通过 bcprov 提供 SM4。使用 SM4 的应用须在运行时提供此库，升级时核对 JCA 算法名称和提供者兼容性。
+bouncycastle-bcprov-jdk18on = { group = "org.bouncycastle", name = "bcprov-jdk18on", version.ref = "bouncycastle" }
+
 
 # ═══════════════════════════ SQL 追踪（可选集成） ═══════════════════════════
 # datasource-proxy —— JDBC DataSource 代理，拦截所有 SQL，输出带参数值的完整语句 + 执行耗时
@@ -191,8 +190,9 @@ sharding-internal = ["spring-boot-autoconfigure", "spring-context", "spring-expr
 
 
 # field 模块可选第三方增强（compileOnly 级别）
-# houbb-sensitive-word：高级 DFA 敏感词引擎；hutool-crypto：国密 SM4 / 增强 AES；hutool-core：通用工具
-field-optional = ["houbb-sensitive-word", "hutool-crypto", "hutool-core"]
+# jpa-plus-field 仅编译时引用敏感词引擎和 SM4 提供者，应用按需引入运行时依赖。
+# 升级分组时复验敏感词匹配与字段密文兼容性，并确认仅使用 JDK AES 时无需加载 bcprov。
+field-optional = ["houbb-sensitive-word", "bouncycastle-bcprov-jdk18on"]
 
 # starter 可选增强（compileOnly 级别）
 # micrometer-core：指标采集抽象；datasource-proxy：JDBC SQL 追踪；druid：可选连接池实现
