@@ -1,7 +1,5 @@
 package io.github.guanxiangkai.web.plus.security.filter;
 
-import cn.hutool.json.JSONObject;
-import cn.hutool.json.JSONUtil;
 import io.github.guanxiangkai.web.plus.core.constants.AuthConstants;
 import io.github.guanxiangkai.web.plus.core.properties.TrustedForwardProperties;
 import io.github.guanxiangkai.web.plus.core.util.UserClaimsCodec;
@@ -22,6 +20,11 @@ import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.WebFilterChain;
 import reactor.core.publisher.Mono;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.StreamReadFeature;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ObjectReader;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
@@ -49,6 +52,12 @@ import java.util.stream.Collectors;
  */
 @Slf4j
 public class HeaderAuthenticationFilter implements WebFilter {
+
+    // 固定转发协议，避免业务模块的类型绑定和宽松解析设置改变身份声明。
+    private static final ObjectReader CLAIMS_READER = JsonMapper.shared()
+            .readerForMapOf(Object.class)
+            .with(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+            .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
     private static final String SUPER_ADMIN_AUTHORITY = "SUPER_ADMIN";
     private static final String WEB_PLUS_CURRENT_USER_CONTEXT_KEY = "web-plus.currentUser";
@@ -86,10 +95,7 @@ public class HeaderAuthenticationFilter implements WebFilter {
         }
 
         if (!trustedForwardProperties.matches(forwardedToken)) {
-            log.warn("拒绝未受信任的身份透传请求: path={}, remote={}, userId={}",
-                    request.getURI().getPath(),
-                    request.getRemoteAddress(),
-                    userId);
+            log.warn("拒绝未受信任的身份透传请求");
             exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
             return exchange.getResponse().setComplete();
         }
@@ -99,19 +105,7 @@ public class HeaderAuthenticationFilter implements WebFilter {
                 : AuthConstants.HeaderConstants.INTERNAL_SERVICE_USER_ID;
 
         // 解析 Claims
-        Map<String, Object> claims = new HashMap<>();
-        String rawClaims = request.getHeaders().getFirst(AuthConstants.HeaderConstants.USER_CLAIMS);
-        if (StringUtils.hasText(rawClaims)) {
-            try {
-                String claimsJson = UserClaimsCodec.decode(rawClaims,
-                        request.getHeaders().getFirst(AuthConstants.HeaderConstants.USER_CLAIMS_ENCODING));
-                JSONObject json = JSONUtil.parseObj(claimsJson);
-                claims.putAll(json);
-            } catch (Exception e) {
-                log.warn("解析 X-User-Claims 失败: {}", e.getMessage());
-            }
-        }
-
+        Map<String, Object> claims = readClaims(request);
         String tenantId = request.getHeaders().getFirst(AuthConstants.HeaderConstants.TENANT_ID);
         if (StringUtils.hasText(tenantId)) {
             claims.putIfAbsent("tenantId", tenantId);
@@ -136,13 +130,6 @@ public class HeaderAuthenticationFilter implements WebFilter {
         );
         authentication.setDetails(webPlusCurrentUser != null ? webPlusCurrentUser : claims);
 
-        log.debug("下游服务认证（请求头）: userId={}, tenantId={}", effectiveUserId, tenantId);
-        log.debug("下游服务认证详情: userId={}, superAdmin={}, roles={}, permissionCount={}",
-                effectiveUserId,
-                userContext.superAdmin(),
-                userContext.roles(),
-                userContext.permissions().size());
-
         return chain.filter(exchange)
                 .contextWrite(ctx -> {
                     var updated = ctx.put(UserContextThreadLocalAccessor.KEY, userContext);
@@ -154,7 +141,25 @@ public class HeaderAuthenticationFilter implements WebFilter {
                 .contextWrite(ReactiveSecurityContextHolder.withAuthentication(authentication));
     }
 
-    @SuppressWarnings("unchecked")
+    private static Map<String, Object> readClaims(ServerHttpRequest request) {
+        String raw = request.getHeaders().getFirst(AuthConstants.HeaderConstants.USER_CLAIMS);
+        if (!StringUtils.hasText(raw)) {
+            return new HashMap<>();
+        }
+        String encoding = request.getHeaders().getFirst(AuthConstants.HeaderConstants.USER_CLAIMS_ENCODING);
+        try {
+            Map<String, Object> claims = CLAIMS_READER.readValue(UserClaimsCodec.decode(raw, encoding));
+            if (claims != null) {
+                claims.values().removeIf(Objects::isNull);
+                return claims;
+            }
+        } catch (JacksonException | IllegalArgumentException ignored) {
+            // 异常消息可能包含声明原文。无效的可选声明不参与授权。
+            log.warn("忽略无效的 X-User-Claims");
+        }
+        return new HashMap<>();
+    }
+
     private UserContext buildUserContext(String userId, String tenantId, Map<String, Object> claims) {
         boolean superAdmin = false;
         Object sa = claims.get("superAdmin");
@@ -234,7 +239,7 @@ public class HeaderAuthenticationFilter implements WebFilter {
                 );
             } catch (InstantiationException | IllegalAccessException | InvocationTargetException e) {
                 if (failureLogged.compareAndSet(false, true)) {
-                    log.warn("构建 web-plus CurrentUser 失败: {}", e.getMessage());
+                    log.warn("构建 web-plus CurrentUser 失败");
                 }
                 return null;
             }
@@ -259,7 +264,7 @@ public class HeaderAuthenticationFilter implements WebFilter {
             } catch (ClassNotFoundException e) {
                 return null;
             } catch (NoSuchMethodException e) {
-                log.warn("初始化 web-plus CurrentUser 桥接失败: {}", e.getMessage());
+                log.warn("初始化 web-plus CurrentUser 桥接失败");
                 return null;
             }
         }
