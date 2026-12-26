@@ -8,7 +8,7 @@ dependencies {
     // 公共 API：StringRedisTemplate（DefaultRedisScriptExecutor）+ spring-context（RedisPlusEvent 继承 ApplicationEvent）
     api(libs.bundles.core.public.api)
 
-    // 实现支撑：Spring SpEL 求值；不暴露到公共 API
+    // 实现支撑：Spring SpEL 求值与 Caffeine 缓存，不暴露到公共 API
     implementation(libs.bundles.core.impl.support)
 
     // 配置元数据处理器（生成 IDE 提示，annotationProcessor）

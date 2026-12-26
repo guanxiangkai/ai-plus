@@ -51,6 +51,16 @@ class JpaPlusFieldAutoConfigurationTest {
     }
 
     @Test
+    void zeroCapacityBypassesDictionaryCache() {
+        contextRunner.withPropertyValues("jpa-plus.dict.cache.maximum-size=0")
+                .run(context -> {
+                    assertThat(context).hasSingleBean(CachedDictProvider.class);
+                    assertThat(translateTwice(context.getBean(DictFieldHandler.class))).isEqualTo("启用");
+                    assertThat(providerCalls).hasValue(2);
+                });
+    }
+
+    @Test
     void customDictFieldHandlerOverridesDefaultHandler() {
         DictFieldHandler customHandler = new DictFieldHandler(dictCode -> List.of());
 
