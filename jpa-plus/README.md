@@ -133,7 +133,7 @@ dependencies {
 |------------------------|---------------------------|----------------------------------------------------------------------|--------------------------------------------------------------|
 | `jpa-plus-starter`     | Spring Boot 项目开箱即用        | 各功能模块 API、`JpaRepository`/`Pageable`/`EntityManager`、Spring 事件相关 ABI | Micrometer、`datasource-proxy`、Druid 等可选增强仍需业务方自行放入 classpath |
 | `jpa-plus-query`       | 仅使用查询 DSL / Join / 分页     | `EntityManager`、Spring Data 分页抽象                                     | Hibernate Flush 脏检查实现细节                                      |
-| `jpa-plus-field`       | 仅使用字段治理                   | 核心字段治理契约                                                             | `houbb-sensitive-word`、Hutool 等第三方增强                         |
+| `jpa-plus-field`       | 仅使用字段治理                   | 核心字段治理契约                                                             | `houbb-sensitive-word`、Bouncy Castle 等第三方增强                         |
 | `jpa-plus-interceptor` | 仅使用逻辑删除 / 权限 / 多租户 / 自动排序 | core 拦截器契约 + query AST / `Condition` SPI                             | 无额外 Spring 基础设施                                              |
 | `jpa-plus-audit`       | 仅使用数据层审计事件                | core 操作类型 / 拦截器契约 + Spring 事件 / JPA 快照 API                           | Boot 自动装配细节                                                  |
 | `jpa-plus-datasource`  | 仅使用 `@DS` / 动态数据源         | 数据源事件、JDBC 路由、健康检查 API                                               | AOP 运行时细节                                                    |
@@ -162,8 +162,8 @@ dependencies {
 
     // 字段治理第三方增强
     implementation("com.github.houbb:sensitive-word:0.29.5")
-    implementation("cn.hutool:hutool-crypto:5.8.48")
-    implementation("cn.hutool:hutool-core:5.8.48")
+    // 仅 SM4 需要。字段枚举 SM4_CBC 的存储格式实际为 ECB，仅用于已有数据。
+    runtimeOnly("org.bouncycastle:bcprov-jdk18on:1.87")
 }
 ```
 

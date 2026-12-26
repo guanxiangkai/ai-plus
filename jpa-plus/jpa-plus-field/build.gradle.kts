@@ -18,8 +18,7 @@ dependencies {
     api(projects.jpaPlusCore)
     // 可选第三方增强（用户按需引入其中任意库，框架自动激活对应能力）
     // houbb-sensitive-word：高级 DFA 敏感词引擎（全角/半角/拼音绕过检测）
-    // hutool-crypto：国密 SM4 / 增强 AES（@Encrypt(customAlgorithm = HutoolEncryptAlgorithm.SM4_ECB.class)）
-    // hutool-core：DesensitizedUtil / IdUtil / ReflectUtil 等通用工具
     compileOnly(libs.bundles.field.optional)
+    testRuntimeOnly(libs.bouncycastle.bcprov.jdk18on)
 }
 

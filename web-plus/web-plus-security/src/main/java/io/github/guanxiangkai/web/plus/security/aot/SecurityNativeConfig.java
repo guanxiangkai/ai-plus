@@ -28,11 +28,8 @@ public class SecurityNativeConfig {
         public void registerHints(@NonNull RuntimeHints hints, ClassLoader classLoader) {
             log.info("注册 Security 模块 Native Image 运行时提示");
 
-            // 1. 注册 Spring Security 响应式相关类
+            // 注册 Spring Security 响应式相关类
             registerReactiveSecurityHints(hints);
-
-            // 2. 注册 Hutool JWT 相关类
-            registerHutoolJwtHints(hints);
 
             log.info("Security 模块 Native Image 运行时提示注册完成");
         }
@@ -48,19 +45,6 @@ public class SecurityNativeConfig {
                 log.debug("已注册 Spring Security 响应式类");
             } catch (ClassNotFoundException e) {
                 log.debug("Spring Security 响应式类不存在，跳过注册");
-            }
-        }
-
-        private void registerHutoolJwtHints(RuntimeHints hints) {
-            try {
-                Class<?> jwtUtilClass = Class.forName("cn.hutool.jwt.JWTUtil");
-                hints.reflection().registerType(
-                        jwtUtilClass,
-                        hint -> hint.withMembers(MemberCategory.INVOKE_PUBLIC_METHODS)
-                );
-                log.debug("已注册 Hutool JWT 类");
-            } catch (ClassNotFoundException e) {
-                log.debug("Hutool JWT 类不存在，跳过注册");
             }
         }
     }

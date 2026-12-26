@@ -6,7 +6,7 @@ package io.github.guanxiangkai.jpa.plus.field.encrypt.enums;
  * <p>内置实现见 {@link EncryptAlgorithm}。
  * 用户可自定义枚举实现此接口，支持国密 SM4、RSA 等任意算法。</p>
  *
- * <h3>扩展示例（hutool-crypto 国密 SM4）</h3>
+ * <h3>扩展示例（bcprov-jdk18on 国密 SM4）</h3>
  * <pre>{@code
  * public enum MyAlgorithm implements EncryptionAlgorithm {
  *     SM4("SM4", "SM4/ECB/PKCS5Padding");

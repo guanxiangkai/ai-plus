@@ -21,8 +21,8 @@ package io.github.guanxiangkai.jpa.plus.field.encrypt.enums;
  * 若数据不需要按密文查询，请通过 {@link EncryptionAlgorithm} 接口自定义实现使用随机 IV。</p>
  *
  * <h3>国密 SM4</h3>
- * <p>SM4 需要 hutool-crypto 支持，请实现 {@link EncryptionAlgorithm} 接口并使用 hutool-crypto 驱动。
- * 参考 {@code HutoolEncryptAlgorithm}（在 classpath 含 hutool-crypto 时可用）。</p>
+ * <p>SM4 需要 bcprov-jdk18on 支持，请实现 {@link EncryptionAlgorithm} 接口并使用 bcprov-jdk18on 驱动。
+ * 参考 {@code HutoolEncryptAlgorithm}（在 classpath 含 bcprov-jdk18on 时可用）。</p>
  *
  * @author guanxiangkai
  * @since 1.0.0
