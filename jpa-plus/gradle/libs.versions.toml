@@ -97,7 +97,8 @@ spring-data-commons = { group = "org.springframework.data", name = "spring-data-
 #       日志实现（logback-classic）由 spring-boot-starter-test 在测试时传递引入，
 #       生产环境由最终应用（starter）自行决定，库模块不应强制绑定日志实现。
 slf4j-api = { group = "org.slf4j", name = "slf4j-api", version.ref = "slf4j" }
-# 查询映射计划的有界缓存，版本由 Spring Boot BOM 托管，不进入公开 API。
+# jpa-plus-query 映射计划与 jpa-plus-starter 字典缓存共用，版本由 Spring Boot BOM 托管。
+# 升级时复验容量淘汰、字典写后过期、并发失效和失败重试。
 caffeine = { group = "com.github.ben-manes.caffeine", name = "caffeine" }
 
 # ═══════════════════════════ 测试 ═══════════════════════════

@@ -33,6 +33,7 @@ dependencies {
     implementation(libs.spring.boot.starter.validation)   // 配置属性约束所需的 Hibernate Validator 运行时
 
     // ═══════════ Starter 内部基础设施 ═══════════
+    implementation(libs.caffeine)                        // 字典缓存限容、写后过期和并发加载协调
     implementation(libs.spring.boot.starter.data.jpa)      // 作为 starter 保留完整 JPA 运行时聚合能力
     implementation(libs.bundles.starter.boot.autoconfigure)    // Boot 自动装配注解与条件装配基础设施
     implementation(libs.bundles.starter.jdbc.autoconfigure)    // DataSourceAutoConfiguration / DataSourceProperties

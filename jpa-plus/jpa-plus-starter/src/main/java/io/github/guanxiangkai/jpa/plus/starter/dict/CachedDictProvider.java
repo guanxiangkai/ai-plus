@@ -1,14 +1,16 @@
 package io.github.guanxiangkai.jpa.plus.starter.dict;
 
+import com.github.benmanes.caffeine.cache.AsyncCache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.Ticker;
 import io.github.guanxiangkai.jpa.plus.field.dict.model.DictTranslateItem;
 import io.github.guanxiangkai.jpa.plus.field.dict.spi.DictProvider;
 import org.springframework.context.ApplicationListener;
 
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 带 TTL 缓存的字典数据提供者装饰器
@@ -40,7 +42,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <h3>设计说明</h3>
  * <ul>
- *   <li>使用 {@link ConcurrentHashMap} 保证线程安全（无锁竞争开销）</li>
+ *   <li>使用 Caffeine 限制容量为 1024 个字典编码，非正 TTL 时不缓存</li>
  *   <li>到期后下次访问才刷新（Lazy-Refresh），避免后台线程复杂性</li>
  *   <li>通过 Spring 事件实现主动失效，不引入 Redis 等外部依赖</li>
  *   <li>多节点场景：消费 MQ 消息后在本地 {@code publishEvent} 即可实现集群失效</li>
@@ -52,49 +54,63 @@ import java.util.concurrent.ConcurrentHashMap;
 public class CachedDictProvider implements DictProvider, ApplicationListener<DictCacheEvictEvent> {
 
     private final DictProvider delegate;
-    private final long ttlMillis;
-    private final ConcurrentHashMap<String, CacheEntry> cache = new ConcurrentHashMap<>();
+    private final AsyncCache<String, List<DictTranslateItem>> cache;
+    private final boolean enabled;
 
     public CachedDictProvider(DictProvider delegate, long ttlSeconds) {
+        this(delegate, ttlSeconds, Ticker.systemTicker());
+    }
+
+    CachedDictProvider(DictProvider delegate, long ttlSeconds, Ticker ticker) {
         this.delegate = delegate;
-        this.ttlMillis = ttlSeconds * 1000L;
+        this.enabled = ttlSeconds > 0;
+        this.cache = Caffeine.newBuilder()
+                .maximumSize(1024)
+                .ticker(ticker)
+                .expireAfterWrite(Math.max(0L, ttlSeconds), TimeUnit.SECONDS)
+                .buildAsync();
     }
 
     @Override
     public List<DictTranslateItem> getItems(String dictCode) {
-        // 先读取有效缓存；缓存未命中时在 Map 锁外加载，避免数据源访问长时间占用分段锁。
-        // 并发未命中可能重复加载，但最终会原子安装一份有效结果。
-        CacheEntry existing = cache.get(dictCode);
-        if (existing != null && !existing.isExpired()) {
-            return existing.items();
+        if (!enabled) {
+            return delegate.getItems(dictCode);
         }
-        List<DictTranslateItem> freshItems = delegate.getItems(dictCode);
-        long expireAt = System.currentTimeMillis() + ttlMillis;
-        CacheEntry installed = cache.compute(dictCode, (k, current) ->
-                (current != null && !current.isExpired()) ? current : new CacheEntry(freshItems, expireAt));
-        return installed.items();
-    }
-
-    @Override
-    public Optional<String> getLabel(String dictCode, Object value) {
-        // 复用缓存的 getItems 实现
-        if (value == null) return Optional.empty();
-        String strValue = String.valueOf(value);
-        return getItems(dictCode).stream()
-                .filter(item -> strValue.equals(item.value()))
-                .map(DictTranslateItem::label)
-                .findFirst();
-    }
-
-    @Override
-    public Map<String, String> getLabels(String dictCode, Set<String> values) {
-        if (values == null || values.isEmpty()) {
-            return Map.of();
+        var current = cache.getIfPresent(dictCode);
+        if (current != null) {
+            return await(current);
         }
-        return DictProvider.super.getLabels(dictCode, values);
+        // 只在缓存原子操作中登记加载，实际访问在锁外的调用线程，保留事务和租户上下文。
+        var pending = new CompletableFuture<List<DictTranslateItem>>();
+        var winner = cache.get(dictCode, (code, executor) -> pending);
+        if (winner != pending) {
+            return await(winner);
+        }
+        try {
+            var items = delegate.getItems(dictCode);
+            // 失效事件可能已经移除了本次加载，不能把旧结果再次写入缓存。
+            pending.complete(items);
+            return items;
+        } catch (RuntimeException | Error failure) {
+            cache.asMap().remove(dictCode, pending);
+            pending.completeExceptionally(failure);
+            throw failure;
+        }
     }
 
-    // ─── 主动失效（Spring 事件） ───────────────────────────────────────────
+    private static List<DictTranslateItem> await(CompletableFuture<List<DictTranslateItem>> future) {
+        try {
+            return future.join();
+        } catch (CompletionException exception) {
+            if (exception.getCause() instanceof RuntimeException cause) {
+                throw cause;
+            }
+            if (exception.getCause() instanceof Error cause) {
+                throw cause;
+            }
+            throw exception;
+        }
+    }
 
     /**
      * 监听 {@link DictCacheEvictEvent}，收到事件后立即清除对应缓存。
@@ -114,21 +130,13 @@ public class CachedDictProvider implements DictProvider, ApplicationListener<Dic
      * 清除指定字典编码的缓存
      */
     public void invalidate(String dictCode) {
-        cache.remove(dictCode);
+        cache.asMap().remove(dictCode);
     }
 
     /**
      * 清除所有缓存
      */
     public void invalidateAll() {
-        cache.clear();
-    }
-
-    // ─── 内部缓存条目 ───
-
-    private record CacheEntry(List<DictTranslateItem> items, long expireAt) {
-        boolean isExpired() {
-            return System.currentTimeMillis() > expireAt;
-        }
+        cache.asMap().clear();
     }
 }

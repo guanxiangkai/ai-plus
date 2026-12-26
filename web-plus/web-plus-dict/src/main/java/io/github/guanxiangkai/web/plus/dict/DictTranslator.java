@@ -3,13 +3,12 @@ package io.github.guanxiangkai.web.plus.dict;
 import io.github.guanxiangkai.web.plus.core.annotation.DictField;
 import io.github.guanxiangkai.web.plus.core.spi.ResponseTranslator;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.util.ReflectionUtils;
 import reactor.core.publisher.Mono;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 
 /**
  * 字典翻译器
@@ -51,8 +50,15 @@ import java.util.concurrent.ConcurrentMap;
 @Slf4j
 public class DictTranslator implements ResponseTranslator {
 
+    // 仅绑定字段元数据，不持有翻译器或业务数据，生命周期跟随视图类型。
+    private static final ClassValue<List<DictBinding>> BINDINGS = new ClassValue<>() {
+        @Override
+        protected List<DictBinding> computeValue(Class<?> type) {
+            return inspectBindings(type);
+        }
+    };
+
     private final RedisDictStore dictStore;
-    private final ConcurrentMap<Class<?>, List<DictBinding>> metadataCache = new ConcurrentHashMap<>();
 
     public DictTranslator(RedisDictStore dictStore) {
         this.dictStore = dictStore;
@@ -122,7 +128,7 @@ public class DictTranslator implements ResponseTranslator {
         if (obj == null) return;
         Class<?> clazz = obj.getClass();
 
-        for (DictBinding binding : metadataCache.computeIfAbsent(clazz, this::inspectBindings)) {
+        for (DictBinding binding : BINDINGS.get(clazz)) {
             try {
                 Object rawValue = binding.sourceField().get(obj);
                 if (rawValue == null) continue;
@@ -154,44 +160,24 @@ public class DictTranslator implements ResponseTranslator {
     /**
      * 收集类及其所有父类中被 {@link DictField} 标注的字段。
      */
-    private List<DictBinding> inspectBindings(Class<?> clazz) {
+    private static List<DictBinding> inspectBindings(Class<?> clazz) {
         List<DictBinding> result = new ArrayList<>();
-        Class<?> current = clazz;
-        while (current != null && current != Object.class) {
-            for (Field f : current.getDeclaredFields()) {
-                DictField dictField = f.getAnnotation(DictField.class);
-                if (dictField != null) {
-                    f.setAccessible(true);
-                    String targetFieldName = dictField.labelField().isBlank()
-                            ? f.getName() + "Label"
-                            : dictField.labelField();
-                    Field targetField = findField(clazz, targetFieldName);
-                    if (targetField != null) {
-                        targetField.setAccessible(true);
-                    } else {
-                        log.debug("[web-plus] 字典标签目标字段不存在，跳过: {}.{}", clazz.getSimpleName(), targetFieldName);
-                    }
-                    result.add(new DictBinding(f, dictField.type(), targetField, targetFieldName));
-                }
+        ReflectionUtils.doWithFields(clazz, source -> {
+            DictField annotation = source.getAnnotation(DictField.class);
+            if (annotation == null) {
+                return;
             }
-            current = current.getSuperclass();
-        }
-        return result;
-    }
-
-    /**
-     * 在类及其所有父类中按名称查找字段。
-     */
-    private Field findField(Class<?> clazz, String fieldName) {
-        Class<?> current = clazz;
-        while (current != null && current != Object.class) {
-            try {
-                return current.getDeclaredField(fieldName);
-            } catch (NoSuchFieldException ignored) {
-                current = current.getSuperclass();
+            ReflectionUtils.makeAccessible(source);
+            String name = annotation.labelField().isBlank() ? source.getName() + "Label" : annotation.labelField();
+            Field target = ReflectionUtils.findField(clazz, name);
+            if (target == null) {
+                log.debug("[web-plus] 字典标签目标字段不存在，跳过: {}.{}", clazz.getSimpleName(), name);
+            } else {
+                ReflectionUtils.makeAccessible(target);
             }
-        }
-        return null;
+            result.add(new DictBinding(source, annotation.type(), target, name));
+        });
+        return List.copyOf(result);
     }
 
     private record DictBinding(Field sourceField, String dictType, Field targetField, String targetFieldName) {

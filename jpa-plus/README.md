@@ -62,7 +62,7 @@
 - **`@ShardingQuery` 分片读路由**：注解声明分片键表达式，自动路由查询
 - **内置分片算法扩展**：`HashMod`（默认）、`Range`（范围分片）、`Date`（日期分片）
 - **跨分片散射查询 SPI**：`CrossShardQueryExecutor`（顺序 + 虚拟线程并行两种实现）
-- **字典 TTL 缓存**：`CachedDictProvider` 自动装饰 `DictProvider`，默认 300 秒
+- **字典 TTL 缓存**：`CachedDictProvider` 自动装饰 `DictProvider`。Caffeine 最多保留 1024 个字典编码，写后默认 300 秒过期，非正 TTL 直接访问数据源。同一编码并发未命中时共享加载，加载发生在调用线程，失效事件可移除进行中的加载。
 - **字段引擎批处理**：字典翻译从 N 次调用收敛为 1 次批量翻译
 - **批量操作 API**：`updateBatch / deleteBatch / upsertBatch` 统一入口
 - **查询流式处理**：`QueryExecutor.stream()` / `JpaPlusRepository.stream()`

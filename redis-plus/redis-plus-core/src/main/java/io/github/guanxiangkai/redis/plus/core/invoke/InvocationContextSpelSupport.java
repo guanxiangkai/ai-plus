@@ -9,8 +9,7 @@ import org.springframework.expression.EvaluationContext;
 import org.springframework.expression.Expression;
 import org.springframework.expression.ExpressionParser;
 import org.springframework.expression.spel.standard.SpelExpressionParser;
-
-import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.util.ConcurrentLruCache;
 
 /**
  * 基于 {@link InvocationContext} 的 SpEL 求值支持工具。
@@ -24,7 +23,9 @@ public final class InvocationContextSpelSupport {
 
     private static final ExpressionParser PARSER = new SpelExpressionParser();
     private static final DefaultParameterNameDiscoverer NAME_DISCOVERER = new DefaultParameterNameDiscoverer();
-    private static final ConcurrentHashMap<String, Expression> EXPRESSION_CACHE = new ConcurrentHashMap<>();
+    // 只缓存语法树，各次调用的参数和求值上下文相互隔离。
+    private static final ConcurrentLruCache<String, Expression> EXPRESSION_CACHE =
+            new ConcurrentLruCache<>(256, PARSER::parseExpression);
 
     private InvocationContextSpelSupport() {
     }
@@ -55,7 +56,7 @@ public final class InvocationContextSpelSupport {
         try {
             EvaluationContext evaluationContext = new MethodBasedEvaluationContext(
                     context.getTarget(), context.getMethod(), context.getArguments(), NAME_DISCOVERER);
-            Object value = parsedExpression(expression).getValue(evaluationContext);
+            Object value = EXPRESSION_CACHE.get(expression).getValue(evaluationContext);
             if (value == null) {
                 log.warn("[redis-plus] SpEL 表达式求值结果为 null，表达式: {}", expression);
             }
@@ -75,9 +76,5 @@ public final class InvocationContextSpelSupport {
 
     static int cachedExpressionCount() {
         return EXPRESSION_CACHE.size();
-    }
-
-    private static Expression parsedExpression(String expression) {
-        return EXPRESSION_CACHE.computeIfAbsent(expression, PARSER::parseExpression);
     }
 }
