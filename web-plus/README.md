@@ -17,7 +17,7 @@ Web Plus 是面向 Spring Boot 4 / WebFlux 的企业级 Web 增强框架骨架�
 | `web-plus-log` | HTTP TraceId、WebClient 透传、访问日志、操作日志、登录日志、数据变更桥接和日志 SPI |
 | `web-plus-doc` | SpringDoc / OpenAPI 文档增强 |
 | `web-plus-excel` | FastExcel 导入导出基础设施 |
-| `web-plus-dict` | 基于 Redis Plus 三级缓存的字典翻译与刷新 |
+| `web-plus-dict` | 基于 Redis Plus 三级缓存的字典翻译与刷新，ClassValue 仅按视图类型复用字段绑定 |
 | `web-plus-mq` | Spring Cloud Stream 消息、Observation 与消费线程 TraceId 恢复能力 |
 | `web-plus-job` | PowerJob Worker 公共处理器 |
 | web-plus-starter | WebFlux 与安全的最小入口 |

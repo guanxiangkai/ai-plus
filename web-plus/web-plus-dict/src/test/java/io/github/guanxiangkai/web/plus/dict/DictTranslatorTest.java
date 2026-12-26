@@ -5,7 +5,6 @@ import io.github.guanxiangkai.web.plus.core.spi.ResponseTranslator;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
@@ -28,6 +27,11 @@ class DictTranslatorTest {
         first.setGender("M");
         translator.translate(first);
 
+        Field field = DictTranslator.class.getDeclaredField("BINDINGS");
+        field.setAccessible(true);
+        var bindings = (ClassValue<?>) field.get(null);
+        Object firstPlan = bindings.get(UserView.class);
+
         UserView second = new UserView();
         second.setStatus("0");
         second.setGender("F");
@@ -38,11 +42,20 @@ class DictTranslatorTest {
         assertThat(second.getStatusLabel()).isEqualTo("禁用");
         assertThat(second.getGenderText()).isEqualTo("女");
 
-        Field cacheField = DictTranslator.class.getDeclaredField("metadataCache");
-        cacheField.setAccessible(true);
-        Map<?, ?> cache = (Map<?, ?>) cacheField.get(translator);
-        assertThat(cache).hasSize(1);
-        org.junit.jupiter.api.Assertions.assertTrue(cache.containsKey(UserView.class));
+        org.junit.jupiter.api.Assertions.assertSame(firstPlan, bindings.get(UserView.class));
+        org.junit.jupiter.api.Assertions.assertNotSame(firstPlan, bindings.get(BaseView.class));
+    }
+
+    @Test
+    void sharedBindingsNeverReuseLabelsAcrossStores() {
+        var firstStore = mock(RedisDictStore.class);
+        var secondStore = mock(RedisDictStore.class);
+        when(firstStore.translate("sys_status", "1")).thenReturn("A");
+        when(secondStore.translate("sys_status", "1")).thenReturn("B");
+        var view = new UserView();
+        view.setStatus("1");
+        assertThat(new DictTranslator(firstStore).translate(view).getStatusLabel()).isEqualTo("A");
+        assertThat(new DictTranslator(secondStore).translate(view).getStatusLabel()).isEqualTo("B");
     }
 
     static class BaseView {

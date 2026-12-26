@@ -245,7 +245,7 @@ redis-plus:
   `redis-plus.ratelimit.token-bucket-refill-rate`
 - **锁后端**：`RedisLockFactory` 负责编排，默认后端为 `RedissonLockBackend`；可通过 `LockBackend` 扩展。
   `@RedisLock`、`@RedisReadLock`、`@RedisWriteLock` 未指定 `waitTime` 时使用 `redis-plus.lock.default-wait`。
-- **核心访问契约**：常规 Redis 命令使用 `RedisBackend`，Lua 使用 `RedisScriptExecutor`，Key 使用 `KeyNamingStrategy`。
+- **核心访问契约**：常规 Redis 命令使用 `RedisBackend`，Lua 使用 `RedisScriptExecutor`，Key 使用 `KeyNamingStrategy`。Lua 脚本按源码与返回类型缓存，SpEL 只缓存解析结果，两者分别使用容量为 256 的 Spring ConcurrentLruCache。
 - **编译校验**：Java 编译任务启用 Error Prone、`-Werror` 与 NullAway `ERROR`。
 - **默认序列化**：`JacksonValueSerializer` 使用显式 `{ "@type", "payload" }` envelope；目标类型为 `Object` 时校验 envelope 类型白名单。
 - **Spring Cache**：缓存 starter 注册 `RedisPlusCacheManager`，标准 `@Cacheable` 可复用三级缓存能力。

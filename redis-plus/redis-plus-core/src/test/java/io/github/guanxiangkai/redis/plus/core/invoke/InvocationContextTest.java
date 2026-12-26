@@ -66,12 +66,24 @@ class InvocationContextTest {
     void spelSupport_cachesParsedExpression() throws Exception {
         Method method = TestService.class.getMethod("find", String.class);
         InvocationContext ctx = InvocationContext.of(new TestService(), method, new Object[]{"42"});
-        int before = InvocationContextSpelSupport.cachedExpressionCount();
 
         assertEquals("user:42", InvocationContextSpelSupport.resolveToString(ctx, "'user:' + #id"));
-        assertEquals("user:42", InvocationContextSpelSupport.resolveToString(ctx, "'user:' + #id"));
+        int afterFirst = InvocationContextSpelSupport.cachedExpressionCount();
+        assertTrue(afterFirst > 0);
+        var other = InvocationContext.of(new TestService(), method, new Object[]{"99"});
+        assertEquals("user:99", InvocationContextSpelSupport.resolveToString(other, "'user:' + #id"));
+        assertEquals(afterFirst, InvocationContextSpelSupport.cachedExpressionCount());
+    }
 
-        assertEquals(before + 1, InvocationContextSpelSupport.cachedExpressionCount());
+    @Test
+    void spelSupport_boundsDynamicExpressionsAndReparsesEvictedEntries() throws Exception {
+        Method method = TestService.class.getMethod("find", String.class);
+        var ctx = InvocationContext.of(new TestService(), method, new Object[]{"42"});
+        for (int i = 0; i < 600; i++) {
+            assertEquals(i + ":42", InvocationContextSpelSupport.resolveToString(ctx, "'" + i + ":' + #id"));
+        }
+        assertTrue(InvocationContextSpelSupport.cachedExpressionCount() <= 256);
+        assertEquals("0:42", InvocationContextSpelSupport.resolveToString(ctx, "'0:' + #id"));
     }
 
     @Test
