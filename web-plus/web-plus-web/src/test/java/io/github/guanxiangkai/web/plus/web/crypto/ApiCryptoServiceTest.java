@@ -1,8 +1,5 @@
 package io.github.guanxiangkai.web.plus.web.crypto;
 
-import cn.hutool.crypto.Mode;
-import cn.hutool.crypto.Padding;
-import cn.hutool.crypto.symmetric.SM4;
 import io.github.guanxiangkai.web.plus.web.properties.ApiCryptoProperties;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -166,19 +163,16 @@ class ApiCryptoServiceTest {
     }
 
     @Test
-    void shouldUseBouncyCastleForProductionSm4CipherAndRoundTripFixedInput() {
-        byte[] key = new byte[16];
-        byte[] iv = new byte[16];
-        var random = new java.security.SecureRandom();
-        random.nextBytes(key);
-        random.nextBytes(iv);
-        byte[] plaintext = "provider-round-trip:应收账款".getBytes(StandardCharsets.UTF_8);
-        SM4 sm4 = new SM4(Mode.CBC, Padding.PKCS5Padding, key, iv);
-
-        byte[] ciphertext = sm4.encrypt(plaintext);
-
-        assertThat(sm4.getCipher().getProvider().getName()).isEqualTo("BC");
-        assertThat(sm4.decrypt(ciphertext)).isEqualTo(plaintext);
+    void shouldAcceptFixedSm4EnvelopeAndRejectModifiedTag() {
+        var service = createService(ApiCryptoProperties.Strategy.SM4_CBC_SM3_V1, true, false);
+        var envelope = new ApiCryptoEnvelope(true, "2", "SM4-CBC-SM3", "request-default",
+                "gk4GF3dGexbRckep9fjDnQ", "ibaZmNLYmTge5uS8R-K-XQ", "TDfNYOeXg5y1QyCJCxB46Q",
+                "jAKlR7nT5LkrVuuF9VkyreA6ODWVObxWsLtQXq02GWk");
+        assertThat(service.decryptRequestEnvelopeToJson(envelope)).isEqualTo("\"fixture\"");
+        var modified = new ApiCryptoEnvelope(true, "2", envelope.algorithm(), envelope.keyId(),
+                envelope.iv(), envelope.salt(), envelope.data(), "A" + envelope.tag().substring(1));
+        assertThatThrownBy(() -> service.decryptRequestEnvelopeToJson(modified))
+                .isInstanceOf(ApiCryptoException.class).hasMessageContaining("完整性校验失败");
     }
 
     private ApiCryptoService createService(ApiCryptoProperties.Strategy strategy, boolean requestEnabled, boolean responseEnabled) {

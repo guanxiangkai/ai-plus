@@ -18,7 +18,7 @@ Spring BOM 管理的传递依赖和安全公告仍由工作流定期更新检查
 | JUnit / Testcontainers / ArchUnit | 6.1.3 / 2.0.5 / 1.5.1 | 元数据中的当前稳定版 |
 | Error Prone / NullAway / Error Prone Plugin | 2.54.0 / 0.14.4 / 5.2.0 | 元数据中的当前稳定版；CI 验证 -Werror 诊断 |
 | Vanniktech Publish | 0.37.0 | 元数据中的当前稳定版 |
-| Redisson / Hutool / Druid | 4.9.0 / 5.8.48 / 1.2.28 | 元数据中的当前稳定版 |
+| Redisson / Druid | 4.9.0 / 1.2.28 | 元数据中的当前稳定版 |
 | Sensitive Word / Datasource Proxy | 0.29.5 / 1.11.2 | 元数据中的当前稳定版 |
 | MapStruct Plus / FastExcel / POI | 1.5.4 / 1.3.0 / 6.0.1 | 用 FastExcel 导出 XLSX，使用 POI 打开并核对单元格、重复导出的列宽，再用业务接口读回数据 |
 | PowerJob / JJWT | 5.1.7 / 0.13.0 | 元数据中的当前稳定版 |
@@ -29,7 +29,7 @@ Spring BOM 管理的传递依赖和安全公告仍由工作流定期更新检查
 | --- | --- | --- |
 | Bucket4j | 8.23.0 | 官方源码保留 `Bucket.builder`、`Bandwidth.builder`、`tryConsume`；CI 覆盖限流耗尽和 key 隔离 |
 | Springdoc / Swagger Annotations | 3.3.0 / 3.0.0 | Springdoc 3.3.0 parent 锁定 Swagger Core 3.0.0；CI 验证真实 `/v3/api-docs`，避免 2.x/3.x annotation 混用 |
-| Bouncy Castle | 1.87 | 官方 SM4 provider 接口需通过 Hutool 实际 provider 与加解密回归 |
+| Bouncy Castle | 1.87 | 通过 JCA 显式指定 SM4、SM3 与 HmacSM3 提供者 |
 | Oracle GraalVM | 25（最新 GA 修复版） | Gradle 9.9.4 支持 JDK 25；工作流使用 `java-version: 25`，由 setup-java 解析最新 GA 修复版 |
 
 GraalVM 25 的 CPU/CSPU 修复版按官方发布日历持续更新，工作流采用主版本约束以自动接收最新 GA 安全修复。
